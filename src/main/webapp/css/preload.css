@@ -1,0 +1,5 @@
+/* Hides the page until RequireJS has loaded Bootstrap and style.css (js/main.js adds .assets-ready),
+   so visitors never see a flash of unstyled content. Transitions are paused meanwhile so elements
+   don't animate from unstyled to styled when the stylesheets arrive. */
+body:not(.assets-ready) { visibility: hidden; }
+body:not(.assets-ready) *, body:not(.assets-ready) *::before, body:not(.assets-ready) *::after { transition: none !important; }

@@ -1,0 +1,2 @@
+/* Used only when JavaScript is disabled (RequireJS cannot run): show the page anyway. */
+body { visibility: visible !important; }

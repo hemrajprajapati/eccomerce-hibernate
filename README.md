@@ -24,7 +24,8 @@ CREATE DATABASE ecommerce_db;
 (or run `psql -U postgres -f schema.sql`). Tables are created by Hibernate on first start.
 
 ## 2. Set your database credentials
-Either edit `src/main/resources/hibernate.cfg.xml`, or pass them as environment variables:
+Copy `sample.env` to `.env` (git-ignored) and set at least `DB_PASSWORD`; the file lists every setting.
+Or pass them as environment variables:
 ```bash
 export DB_USER=postgres
 export DB_PASSWORD=yourpassword

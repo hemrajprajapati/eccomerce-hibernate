@@ -14,7 +14,7 @@ public final class DateParams {
         if (value == null || value.isBlank()) return null;
         try {
             return LocalDate.parse(value.trim());
-        } catch (DateTimeParseException e) {
+        } catch (DateTimeParseException _exception) {
             return null;
         }
     }

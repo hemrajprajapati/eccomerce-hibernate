@@ -23,53 +23,53 @@
                 <div class="col-lg-8">
                     <div class="card shadow-sm">
                         <ul class="list-group list-group-flush">
-                            <c:forEach var="l" items="${summary.lines}">
+                            <c:forEach var="_cartLine" items="${summary.lines}">
                                 <li class="list-group-item py-3">
                                     <div class="d-flex gap-3 align-items-start">
-                                        <img src="<c:out value='${l.imageUrl}'/>" alt="" class="cart-thumb rounded">
+                                        <img src="<c:out value='${_cartLine.imageUrl}'/>" alt="" class="cart-thumb rounded">
                                         <div class="flex-grow-1">
                                             <div class="d-flex flex-wrap justify-content-between gap-2">
                                                 <div>
-                                                    <div class="fw-semibold"><c:out value="${l.name}"/></div>
+                                                    <div class="fw-semibold"><c:out value="${_cartLine.name}"/></div>
                                                     <div class="small text-muted">
-                                                        <fmt:formatNumber value="${l.unitPrice}" type="currency" currencySymbol="₹"/> each
+                                                        <fmt:formatNumber value="${_cartLine.unitPrice}" type="currency" currencySymbol="₹"/> each
                                                     </div>
-                                                    <c:if test="${not l.available}">
+                                                    <c:if test="${not _cartLine.available}">
                                                         <div class="small text-danger mt-1">
                                                             <i class="bi bi-exclamation-circle"></i>
-                                                            ${l.stockQuantity == 0 ? 'Out of stock. Please remove it.' : 'Only '.concat(l.stockQuantity).concat(' left. Please reduce the quantity.')}
+                                                            ${_cartLine.stockQuantity == 0 ? 'Out of stock. Please remove it.' : 'Only '.concat(_cartLine.stockQuantity).concat(' left. Please reduce the quantity.')}
                                                         </div>
                                                     </c:if>
                                                 </div>
                                                 <div class="fw-semibold text-nowrap">
-                                                    <fmt:formatNumber value="${l.lineTotal}" type="currency" currencySymbol="₹"/>
+                                                    <fmt:formatNumber value="${_cartLine.lineTotal}" type="currency" currencySymbol="₹"/>
                                                 </div>
                                             </div>
 
                                             <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
-                                                <div class="input-group input-group-sm qty-stepper" role="group" aria-label="Quantity of ${l.name}">
+                                                <div class="input-group input-group-sm qty-stepper" role="group" aria-label="Quantity of ${_cartLine.name}">
                                                     <form action="${ctx}/cart" method="post">
                                                         <input type="hidden" name="_csrf" value="${csrfToken}">
                                                         <input type="hidden" name="action" value="update">
-                                                        <input type="hidden" name="productId" value="${l.productId}">
+                                                        <input type="hidden" name="productId" value="${_cartLine.productId}">
                                                         <input type="hidden" name="op" value="dec">
                                                         <button class="btn btn-outline-secondary" type="submit"
-                                                                aria-label="Decrease quantity of ${l.name}"><i class="bi bi-dash-lg"></i></button>
+                                                                aria-label="Decrease quantity of ${_cartLine.name}"><i class="bi bi-dash-lg"></i></button>
                                                     </form>
-                                                    <span class="input-group-text qty-value" aria-live="polite">${l.quantity}</span>
+                                                    <span class="input-group-text qty-value" aria-live="polite">${_cartLine.quantity}</span>
                                                     <form action="${ctx}/cart" method="post">
                                                         <input type="hidden" name="_csrf" value="${csrfToken}">
                                                         <input type="hidden" name="action" value="update">
-                                                        <input type="hidden" name="productId" value="${l.productId}">
+                                                        <input type="hidden" name="productId" value="${_cartLine.productId}">
                                                         <input type="hidden" name="op" value="inc">
-                                                        <button class="btn btn-outline-secondary" type="submit" ${l.atStockLimit ? 'disabled' : ''}
-                                                                aria-label="Increase quantity of ${l.name}"><i class="bi bi-plus-lg"></i></button>
+                                                        <button class="btn btn-outline-secondary" type="submit" ${_cartLine.atStockLimit ? 'disabled' : ''}
+                                                                aria-label="Increase quantity of ${_cartLine.name}"><i class="bi bi-plus-lg"></i></button>
                                                     </form>
                                                 </div>
                                                 <form action="${ctx}/cart" method="post">
                                                     <input type="hidden" name="_csrf" value="${csrfToken}">
                                                     <input type="hidden" name="action" value="remove">
-                                                    <input type="hidden" name="productId" value="${l.productId}">
+                                                    <input type="hidden" name="productId" value="${_cartLine.productId}">
                                                     <button class="btn btn-sm btn-link text-danger" type="submit">
                                                         <i class="bi bi-trash"></i> Remove
                                                     </button>

@@ -20,12 +20,12 @@
     <div class="card shadow-sm mb-4 no-print">
         <div class="card-body">
             <div class="d-flex flex-wrap gap-2 mb-3" aria-label="Date range">
-                <c:forEach var="p" items="${range.presets}">
+                <c:forEach var="_preset" items="${range.presets}">
                     <c:url var="presetUrl" value="/admin">
-                        <c:param name="range" value="${p.key}"/>
+                        <c:param name="range" value="${_preset.key}"/>
                         <c:param name="method" value="${method}"/>
                     </c:url>
-                    <a href="${presetUrl}" class="btn btn-sm ${range.key == p.key ? 'btn-dark' : 'btn-outline-secondary'}">${p.label}</a>
+                    <a href="${presetUrl}" class="btn btn-sm ${range.key == _preset.key ? 'btn-dark' : 'btn-outline-secondary'}">${_preset.label}</a>
                 </c:forEach>
             </div>
             <form class="row g-2 align-items-end" method="get">
@@ -41,8 +41,8 @@
                     <label class="form-label small" for="method">Payment method</label>
                     <select class="form-select form-select-sm" id="method" name="method">
                         <option value="">All methods</option>
-                        <c:forEach var="m" items="${methods}">
-                            <option value="${m}" ${m == method ? 'selected' : ''}>${m.label}</option>
+                        <c:forEach var="_paymentMethod" items="${methods}">
+                            <option value="${_paymentMethod}" ${_paymentMethod == method ? 'selected' : ''}>${_paymentMethod.label}</option>
                         </c:forEach>
                     </select>
                 </div>
@@ -143,12 +143,12 @@
     <div class="card shadow-sm mb-4">
         <div class="card-header bg-white fw-semibold">Orders by status</div>
         <div class="card-body d-flex flex-wrap gap-2">
-            <c:forEach var="e" items="${stats.statusCounts}">
+            <c:forEach var="_statusCount" items="${stats.statusCounts}">
                 <c:url var="statusUrl" value="/admin/reports/orders">
-                    <c:param name="from" value="${range.from}"/><c:param name="to" value="${range.to}"/><c:param name="status" value="${e.key}"/>
+                    <c:param name="from" value="${range.from}"/><c:param name="to" value="${range.to}"/><c:param name="status" value="${_statusCount.key}"/>
                 </c:url>
-                <a class="badge rounded-pill status-${e.key} text-decoration-none fs-6 fw-normal px-3 py-2"
-                   href="${statusUrl}">${e.key}: ${e.value}</a>
+                <a class="badge rounded-pill status-${_statusCount.key} text-decoration-none fs-6 fw-normal px-3 py-2"
+                   href="${statusUrl}">${_statusCount.key}: ${_statusCount.value}</a>
             </c:forEach>
         </div>
     </div>
@@ -165,15 +165,15 @@
                     <table class="table table-hover mb-0">
                         <thead class="table-light"><tr><th>#</th><th>Customer</th><th>Date</th><th>Payment</th><th>Status</th><th class="text-end">Total</th></tr></thead>
                         <tbody>
-                        <c:forEach var="o" items="${recentOrders}">
+                        <c:forEach var="_order" items="${recentOrders}">
                             <tr>
-                                <td>${o.id}</td>
-                                <td><c:out value="${o.user.fullName}"/></td>
-                                <td class="small">${o.orderDateFormatted}</td>
-                                <td class="small text-nowrap">${o.cashOnDelivery ? 'COD' : 'Online'}
-                                    <span class="badge pay-${o.paymentBadge}">${o.paymentStatusLabel}</span></td>
-                                <td><span class="badge status-${o.status}">${o.status}</span></td>
-                                <td class="text-end"><fmt:formatNumber value="${o.totalAmount}" type="currency" currencySymbol="₹"/></td>
+                                <td>${_order.id}</td>
+                                <td><c:out value="${_order.customerName}"/></td>
+                                <td class="small">${_order.orderDateFormatted}</td>
+                                <td class="small text-nowrap">${_order.cashOnDelivery ? 'COD' : 'Online'}
+                                    <span class="badge pay-${_order.paymentBadge}">${_order.paymentStatusLabel}</span></td>
+                                <td><span class="badge status-${_order.status}">${_order.status}</span></td>
+                                <td class="text-end"><fmt:formatNumber value="${_order.totalAmount}" type="currency" currencySymbol="₹"/></td>
                             </tr>
                         </c:forEach>
                         <c:if test="${empty recentOrders}">
@@ -191,13 +191,13 @@
                     <a href="${ctx}/admin/reports/users" class="small">Full user report &rarr;</a>
                 </div>
                 <ul class="list-group list-group-flush">
-                    <c:forEach var="u" items="${recentUsers}">
+                    <c:forEach var="_user" items="${recentUsers}">
                         <li class="list-group-item d-flex justify-content-between align-items-center">
                             <div>
-                                <div><c:out value="${u.fullName}"/></div>
-                                <div class="small text-muted"><c:out value="${u.email}"/></div>
+                                <div><c:out value="${_user.fullName}"/></div>
+                                <div class="small text-muted"><c:out value="${_user.email}"/></div>
                             </div>
-                            <span class="badge user-type-badge user-type-${u.userType}">${u.userType.label}</span>
+                            <span class="badge user-type-badge user-type-${_user.userType}">${_user.userType.label}</span>
                         </li>
                     </c:forEach>
                 </ul>

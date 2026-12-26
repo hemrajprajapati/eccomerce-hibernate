@@ -41,11 +41,11 @@ define(['bootstrap'], function (bootstrap) {
 
     /** Same rules as DeliveryAddress.normalize on the server: keep the 10-digit mobile number. */
     function normalizePhone(value) {
-        var d = (value || '').replace(/[\s()-]/g, '');
-        if (d.indexOf('+91') === 0) d = d.substring(3);
-        else if (d.length === 12 && d.indexOf('91') === 0) d = d.substring(2);
-        else if (d.length === 11 && d.charAt(0) === '0') d = d.substring(1);
-        return d;
+        var _digits = (value || '').replace(/[\s()-]/g, '');
+        if (_digits.indexOf('+91') === 0) _digits = _digits.substring(3);
+        else if (_digits.length === 12 && _digits.indexOf('91') === 0) _digits = _digits.substring(2);
+        else if (_digits.length === 11 && _digits.charAt(0) === '0') _digits = _digits.substring(1);
+        return _digits;
     }
 
     function initOtp(box) {
@@ -79,15 +79,17 @@ define(['bootstrap'], function (bootstrap) {
         }
 
         function post(url, data) {
-            var body = new URLSearchParams(data);
-            body.append('_csrf', box.dataset.csrf);
             return fetch(url, {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Accept': 'application/json' },
-                body: body
-            }).then(function (r) {
-                return r.json().catch(function () {
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': box.dataset.csrf
+                },
+                body: JSON.stringify(data)
+            }).then(function (_response) {
+                return _response.json().catch(function () {
                     return { ok: false, message: 'Your session may have expired. Please reload the page.' };
                 });
             }).catch(function () {
@@ -161,9 +163,9 @@ define(['bootstrap'], function (bootstrap) {
         }
 
         verifyBtn.addEventListener('click', verify);
-        codeInput.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') {
-                e.preventDefault(); // don't submit the order form
+        codeInput.addEventListener('keydown', function (_event) {
+            if (_event.key === 'Enter') {
+                _event.preventDefault(); // don't submit the order form
                 verify();
             }
         });
@@ -173,9 +175,9 @@ define(['bootstrap'], function (bootstrap) {
         });
 
         // Don't let the order be submitted until the number is verified (the server checks this too).
-        phoneInput.form.addEventListener('submit', function (e) {
+        phoneInput.form.addEventListener('submit', function (_event) {
             if (!isVerified()) {
-                e.preventDefault();
+                _event.preventDefault();
                 phoneInput.classList.add('is-invalid');
                 setStatus('Please verify your mobile number with the OTP before placing the order.', 'danger');
                 phoneInput.scrollIntoView({ block: 'center' });
@@ -186,7 +188,7 @@ define(['bootstrap'], function (bootstrap) {
     }
 
     function initRazorpay(button) {
-        var d = button.dataset;
+        var _dataset = button.dataset;
         var errorBox = document.getElementById('rzp-error');
         var verifyForm = document.getElementById('rzp-verify-form');
 
@@ -198,13 +200,13 @@ define(['bootstrap'], function (bootstrap) {
         require(['razorpay'], function (Razorpay) {
             Razorpay = Razorpay || window.Razorpay;
             var checkout = new Razorpay({
-                key: d.key,
-                amount: d.amount,          // paise
-                currency: d.currency,
-                order_id: d.orderId,       // created by our server for this exact amount
-                name: d.name,
-                description: d.description,
-                prefill: { name: d.prefillName, email: d.prefillEmail, contact: d.prefillContact },
+                key: _dataset.key,
+                amount: _dataset.amount,          // paise
+                currency: _dataset.currency,
+                order_id: _dataset.orderId,       // created by our server for this exact amount
+                name: _dataset.name,
+                description: _dataset.description,
+                prefill: { name: _dataset.prefillName, email: _dataset.prefillEmail, contact: _dataset.prefillContact },
                 theme: { color: '#0d6efd' },
                 // Success: send the ids and signature to our server, which verifies the signature.
                 handler: function (response) {
@@ -221,8 +223,8 @@ define(['bootstrap'], function (bootstrap) {
                 }
             });
             checkout.on('payment.failed', function (response) {
-                var e = response && response.error;
-                showError('Payment failed' + (e && e.description ? ': ' + e.description : '') +
+                var _error = response && response.error;
+                showError('Payment failed' + (_error && _error.description ? ': ' + _error.description : '') +
                     '. You have not been charged; please try again.');
                 button.disabled = false;
             });

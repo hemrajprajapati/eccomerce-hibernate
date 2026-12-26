@@ -1,10 +1,10 @@
 package com.ecommerce.util;
 
-import jakarta.servlet.http.HttpServletRequest;
-
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Date range for admin reports, from the request:
@@ -32,7 +32,7 @@ public final class ReportRange {
         public String getLabel() { return label; }
 
         static Preset parse(String key) {
-            for (Preset p : values()) if (p.key.equals(key)) return p;
+            for (Preset _preset : values()) if (_preset.key.equals(key)) return _preset;
             return null;
         }
     }
@@ -49,31 +49,31 @@ public final class ReportRange {
         this.preset = preset;
     }
 
-    public static ReportRange of(HttpServletRequest req, Preset defaultPreset) {
-        Preset p = Preset.parse(req.getParameter("range"));
-        if (p != null) return ofPreset(p);
-        if (req.getParameter("from") != null || req.getParameter("to") != null) {
-            LocalDate from = DateParams.parse(req.getParameter("from"));
-            LocalDate to = DateParams.parse(req.getParameter("to"));
+    public static ReportRange of(HttpServletRequest _request, Preset defaultPreset) {
+        Preset _preset = Preset.parse(_request.getParameter("range"));
+        if (_preset != null) return ofPreset(_preset);
+        if (_request.getParameter("from") != null || _request.getParameter("to") != null) {
+            LocalDate from = DateParams.parse(_request.getParameter("from"));
+            LocalDate to = DateParams.parse(_request.getParameter("to"));
             if (from != null && to != null && to.isBefore(from)) { // swapped by mistake
-                LocalDate t = from;
+                LocalDate _today = from;
                 from = to;
-                to = t;
+                to = _today;
             }
             return new ReportRange(from, to, null);
         }
         return ofPreset(defaultPreset);
     }
 
-    public static ReportRange ofPreset(Preset p) {
+    public static ReportRange ofPreset(Preset _preset) {
         LocalDate today = LocalDate.now();
-        return switch (p) {
-            case TODAY -> new ReportRange(today, today, p);
-            case YESTERDAY -> new ReportRange(today.minusDays(1), today.minusDays(1), p);
-            case LAST_7 -> new ReportRange(today.minusDays(6), today, p);
-            case LAST_30 -> new ReportRange(today.minusDays(29), today, p);
-            case MONTH -> new ReportRange(today.withDayOfMonth(1), today, p);
-            case ALL -> new ReportRange(null, null, p);
+        return switch (_preset) {
+            case TODAY -> new ReportRange(today, today, _preset);
+            case YESTERDAY -> new ReportRange(today.minusDays(1), today.minusDays(1), _preset);
+            case LAST_7 -> new ReportRange(today.minusDays(6), today, _preset);
+            case LAST_30 -> new ReportRange(today.minusDays(29), today, _preset);
+            case MONTH -> new ReportRange(today.withDayOfMonth(1), today, _preset);
+            case ALL -> new ReportRange(null, null, _preset);
         };
     }
 

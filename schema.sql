@@ -64,3 +64,22 @@ CREATE DATABASE ecommerce_db;
 --     ship_name, ship_phone, ship_email, ship_address, ship_city, ship_pincode   -- delivery contact & address
 --   users gains:
 --     verified_phone varchar(10)   -- mobile number confirmed by OTP; later checkouts with it skip the OTP
+
+-- Pricing rules, edited on /admin/pricing. One row (id = 1).
+-- Hibernate creates the table and the app fills it with the defaults on first start:
+--   CREATE TABLE pricing_settings (
+--       id bigint PRIMARY KEY,
+--       gst_rate numeric(5,4) NOT NULL,              -- 0.1800 = 18%
+--       free_delivery_above numeric(10,2) NOT NULL,
+--       delivery_fee numeric(10,2) NOT NULL,
+--       cod_max_amount numeric(10,2) NOT NULL,
+--       max_qty_per_item integer NOT NULL
+--   );
+
+-- Every table has created_at and updated_at (timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP), see models/BaseEntity.
+-- Hibernate adds the missing columns on the next start; rows that already exist get the time of that start.
+-- Optional, run once AFTER that first start, to use the older dates that are already known:
+--   UPDATE users  SET updated_at = created_at;
+--   UPDATE carts  SET created_at = updated_at;
+--   UPDATE orders SET created_at = order_date, updated_at = coalesce(paid_at, order_date);
+--   UPDATE order_items i SET created_at = o.order_date, updated_at = o.order_date FROM orders o WHERE o.id = i.order_id;

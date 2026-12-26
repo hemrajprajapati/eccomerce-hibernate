@@ -1,10 +1,5 @@
 package com.ecommerce.util;
 
-import org.json.JSONException;
-import org.json.JSONObject;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -13,12 +8,19 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import com.ecommerce.common.config.AppConfig;
 
 /**
  * Minimal Razorpay Standard Checkout integration (no SDK): create an order, verify the payment signature.
  *
- * <p>Keys come from RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET (environment variable, -D property or
- * oauth.properties, via {@link OAuthSettings#get}). Use test-mode keys (rzp_test_...) from the
+ * <p>Keys come from RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET (environment variables or .env,
+ * read once at startup). Use test-mode keys (rzp_test_...) from the
  * Razorpay dashboard while developing; no real money moves in test mode.</p>
  *
  * <p>Flow: our server creates a Razorpay order for the exact amount, the browser opens Razorpay
@@ -30,6 +32,10 @@ public final class RazorpayClient {
 
     private static final String API = "https://api.razorpay.com/v1";
 
+    private static final String KEY_ID = AppConfig.get("RAZORPAY_KEY_ID", null);
+    private static final String KEY_SECRET = AppConfig.get("RAZORPAY_KEY_SECRET", null);
+    private static final String WEBHOOK_SECRET = AppConfig.get("RAZORPAY_WEBHOOK_SECRET", null);
+
     private RazorpayClient() {
     }
 
@@ -39,7 +45,7 @@ public final class RazorpayClient {
 
     /** Public key id, safe to send to the browser. */
     public static String keyId() {
-        return OAuthSettings.get("RAZORPAY_KEY_ID");
+        return KEY_ID;
     }
 
     public static boolean isTestMode() {
@@ -48,7 +54,7 @@ public final class RazorpayClient {
     }
 
     private static String keySecret() {
-        return OAuthSettings.get("RAZORPAY_KEY_SECRET");
+        return KEY_SECRET;
     }
 
     /**
@@ -75,16 +81,16 @@ public final class RazorpayClient {
             HttpResponse<String> response = OAuthSettings.HTTP.send(request, HttpResponse.BodyHandlers.ofString());
             JSONObject json = new JSONObject(response.body());
             if (response.statusCode() != 200) {
-                JSONObject err = json.optJSONObject("error");
-                String msg = err == null ? "HTTP " + response.statusCode() : err.optString("description", "unknown error");
-                throw new PaymentException("Razorpay rejected the order: " + msg);
+                JSONObject _error = json.optJSONObject("error");
+                String _message = _error == null ? "HTTP " + response.statusCode() : _error.optString("description", "unknown error");
+                throw new PaymentException("Razorpay rejected the order: " + _message);
             }
             return json.getString("id");
-        } catch (IOException | JSONException e) {
-            throw new PaymentException("Could not reach Razorpay. Please try again.", e);
-        } catch (InterruptedException e) {
+        } catch (IOException | JSONException _exception) {
+            throw new PaymentException("Could not reach Razorpay. Please try again.", _exception);
+        } catch (InterruptedException _exception) {
             Thread.currentThread().interrupt();
-            throw new PaymentException("Interrupted while contacting Razorpay.", e);
+            throw new PaymentException("Interrupted while contacting Razorpay.", _exception);
         }
     }
 
@@ -112,23 +118,23 @@ public final class RazorpayClient {
             }
             var items = new JSONObject(response.body()).optJSONArray("items");
             if (items == null) return null;
-            for (int i = 0; i < items.length(); i++) {
-                JSONObject p = items.getJSONObject(i);
-                if ("captured".equals(p.optString("status")) && "INR".equals(p.optString("currency"))) {
-                    return new CapturedPayment(p.getString("id"), p.getLong("amount"));
+            for (int _index = 0; _index < items.length(); _index++) {
+                JSONObject _payment = items.getJSONObject(_index);
+                if ("captured".equals(_payment.optString("status")) && "INR".equals(_payment.optString("currency"))) {
+                    return new CapturedPayment(_payment.getString("id"), _payment.getLong("amount"));
                 }
             }
             return null;
-        } catch (IOException | JSONException e) {
-            throw new PaymentException("Could not reach Razorpay.", e);
-        } catch (InterruptedException e) {
+        } catch (IOException | JSONException _exception) {
+            throw new PaymentException("Could not reach Razorpay.", _exception);
+        } catch (InterruptedException _exception) {
             Thread.currentThread().interrupt();
-            throw new PaymentException("Interrupted while contacting Razorpay.", e);
+            throw new PaymentException("Interrupted while contacting Razorpay.", _exception);
         }
     }
 
     public static boolean isWebhookConfigured() {
-        return OAuthSettings.get("RAZORPAY_WEBHOOK_SECRET") != null;
+        return WEBHOOK_SECRET != null;
     }
 
     /**
@@ -136,9 +142,8 @@ public final class RazorpayClient {
      * webhook secret (set when creating the webhook in the dashboard; not the API key secret).
      */
     public static boolean verifyWebhook(byte[] body, String signature) {
-        String secret = OAuthSettings.get("RAZORPAY_WEBHOOK_SECRET");
-        if (secret == null || signature == null) return false;
-        return hmacMatches(secret, body, signature);
+        if (WEBHOOK_SECRET == null || signature == null) return false;
+        return hmacMatches(WEBHOOK_SECRET, body, signature);
     }
 
     /** True only if the signature is Razorpay's HMAC-SHA256 of "orderId|paymentId" with our key secret. */
@@ -157,10 +162,10 @@ public final class RazorpayClient {
             byte[] expected = mac.doFinal(data);
             byte[] actual = HexFormat.of().parseHex(hexSignature.trim());
             return MessageDigest.isEqual(expected, actual);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _exception) {
             return false; // not hex
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("HmacSHA256 unavailable", e);
+        } catch (GeneralSecurityException _exception) {
+            throw new IllegalStateException("HmacSHA256 unavailable", _exception);
         }
     }
 

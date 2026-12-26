@@ -30,34 +30,34 @@
         <div class="alert alert-warning"><c:out value="${error}"/></div>
     </c:if>
     <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-4">
-        <c:forEach var="p" items="${products}">
-            <div class="col" id="product-${p.id}">
+        <c:forEach var="_product" items="${products}">
+            <div class="col" id="product-${_product.id}">
                 <div class="card h-100 product-card">
-                    <img src="<c:out value='${p.imageUrl}'/>" class="card-img-top" alt="<c:out value='${p.name}'/>">
+                    <img src="<c:out value='${_product.imageUrl}'/>" class="card-img-top" alt="<c:out value='${_product.name}'/>">
                     <div class="card-body d-flex flex-column">
-                        <h5 class="card-title"><c:out value="${p.name}"/></h5>
-                        <p class="card-text text-muted flex-grow-1"><c:out value="${p.description}"/></p>
+                        <h5 class="card-title"><c:out value="${_product.name}"/></h5>
+                        <p class="card-text text-muted flex-grow-1"><c:out value="${_product.description}"/></p>
                         <div class="mb-2">
                             <c:choose>
-                                <c:when test="${p.stockQuantity <= 0}"><span class="badge text-bg-secondary">Out of stock</span></c:when>
-                                <c:when test="${p.stockQuantity <= 5}"><span class="badge text-bg-warning">Only ${p.stockQuantity} left</span></c:when>
+                                <c:when test="${_product.stockQuantity <= 0}"><span class="badge text-bg-secondary">Out of stock</span></c:when>
+                                <c:when test="${_product.stockQuantity <= 5}"><span class="badge text-bg-warning">Only ${_product.stockQuantity} left</span></c:when>
                                 <c:otherwise><span class="badge text-bg-success-subtle text-success-emphasis">In stock</span></c:otherwise>
                             </c:choose>
                         </div>
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                             <span class="fs-5 fw-semibold text-primary">
-                                <fmt:formatNumber value="${p.price}" type="currency" currencySymbol="₹"/>
+                                <fmt:formatNumber value="${_product.price}" type="currency" currencySymbol="₹"/>
                             </span>
                             <form action="${ctx}/cart" method="post" class="d-flex gap-1">
                                 <input type="hidden" name="_csrf" value="${csrfToken}">
                                 <input type="hidden" name="action" value="add">
-                                <input type="hidden" name="productId" value="${p.id}">
+                                <input type="hidden" name="productId" value="${_product.id}">
                                 <input type="hidden" name="returnTo" value="products">
                                 <input type="number" name="quantity" value="1" min="1"
-                                       max="${p.stockQuantity < 99 ? p.stockQuantity : 99}"
-                                       class="form-control form-control-sm qty-input" aria-label="Quantity of ${p.name}"
-                                       ${p.stockQuantity <= 0 ? 'disabled' : ''}>
-                                <button class="btn btn-sm btn-primary text-nowrap" type="submit" ${p.stockQuantity <= 0 ? 'disabled' : ''}>
+                                       max="${_product.stockQuantity < 99 ? _product.stockQuantity : 99}"
+                                       class="form-control form-control-sm qty-input" aria-label="Quantity of ${_product.name}"
+                                       ${_product.stockQuantity <= 0 ? 'disabled' : ''}>
+                                <button class="btn btn-sm btn-primary text-nowrap" type="submit" ${_product.stockQuantity <= 0 ? 'disabled' : ''}>
                                     <i class="bi bi-cart-plus"></i> Add to Cart
                                 </button>
                             </form>

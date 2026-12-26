@@ -3,7 +3,7 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <c:set var="pageTitle" value="Payment Receipt #${order.id}" scope="request"/>
 <%@ include file="common/header.jsp" %>
-<c:set var="a" value="${order.deliveryAddress}"/>
+<c:set var="_deliveryAddress" value="${order.deliveryAddress}"/>
 
 <div class="container py-4">
     <div class="d-flex justify-content-between align-items-center mb-3 no-print">
@@ -29,11 +29,11 @@
                 <div class="col-sm-6">
                     <div class="small text-muted text-uppercase">Billed / delivered to</div>
                     <c:choose>
-                        <c:when test="${not empty a and a.present}">
-                            <div class="fw-semibold"><c:out value="${a.fullName}"/></div>
-                            <div class="small"><c:out value="${a.addressLine}"/>, <c:out value="${a.city}"/> <c:out value="${a.pincode}"/></div>
-                            <div class="small">+91 <c:out value="${a.phone}"/></div>
-                            <div class="small"><c:out value="${a.email}"/></div>
+                        <c:when test="${not empty _deliveryAddress and _deliveryAddress.present}">
+                            <div class="fw-semibold"><c:out value="${_deliveryAddress.fullName}"/></div>
+                            <div class="small"><c:out value="${_deliveryAddress.addressLine}"/>, <c:out value="${_deliveryAddress.city}"/> <c:out value="${_deliveryAddress.pincode}"/></div>
+                            <div class="small">+91 <c:out value="${_deliveryAddress.phone}"/></div>
+                            <div class="small"><c:out value="${_deliveryAddress.email}"/></div>
                         </c:when>
                         <c:otherwise><div class="small"><c:out value="${sessionScope.user.fullName}"/></div></c:otherwise>
                     </c:choose>
@@ -54,12 +54,12 @@
                 <table class="table align-middle">
                     <thead class="table-light"><tr><th>Item</th><th class="text-center">Qty</th><th class="text-end">Price</th><th class="text-end">Amount</th></tr></thead>
                     <tbody>
-                    <c:forEach var="i" items="${order.items}">
+                    <c:forEach var="_orderItem" items="${order.items}">
                         <tr>
-                            <td><c:out value="${i.product.name}"/></td>
-                            <td class="text-center">${i.quantity}</td>
-                            <td class="text-end text-nowrap"><fmt:formatNumber value="${i.unitPrice}" type="currency" currencySymbol="₹"/></td>
-                            <td class="text-end text-nowrap"><fmt:formatNumber value="${i.lineTotal}" type="currency" currencySymbol="₹"/></td>
+                            <td><c:out value="${_orderItem.productName}"/></td>
+                            <td class="text-center">${_orderItem.quantity}</td>
+                            <td class="text-end text-nowrap"><fmt:formatNumber value="${_orderItem.unitPrice}" type="currency" currencySymbol="₹"/></td>
+                            <td class="text-end text-nowrap"><fmt:formatNumber value="${_orderItem.lineTotal}" type="currency" currencySymbol="₹"/></td>
                         </tr>
                     </c:forEach>
                     </tbody>

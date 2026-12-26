@@ -1,6 +1,6 @@
 package com.ecommerce.util;
 
-import com.ecommerce.model.AuthProvider;
+import com.ecommerce.models.auth.AuthProvider;
 
 /**
  * The identity a provider returned. email may be null; emailVerified says whether the provider

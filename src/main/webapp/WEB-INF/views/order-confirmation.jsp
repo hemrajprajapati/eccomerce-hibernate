@@ -23,10 +23,10 @@
             </div>
 
             <ul class="list-group list-group-flush mb-3">
-                <c:forEach var="i" items="${order.items}">
+                <c:forEach var="_orderItem" items="${order.items}">
                     <li class="list-group-item d-flex justify-content-between">
-                        <span><c:out value="${i.product.name}"/> &times; ${i.quantity}</span>
-                        <span class="text-nowrap"><fmt:formatNumber value="${i.lineTotal}" type="currency" currencySymbol="₹"/></span>
+                        <span><c:out value="${_orderItem.productName}"/> &times; ${_orderItem.quantity}</span>
+                        <span class="text-nowrap"><fmt:formatNumber value="${_orderItem.lineTotal}" type="currency" currencySymbol="₹"/></span>
                     </li>
                 </c:forEach>
             </ul>
@@ -69,12 +69,12 @@
                 <div class="col-md-6">
                     <div class="border rounded p-3 h-100">
                         <div class="fw-semibold mb-1"><i class="bi bi-geo-alt"></i> Delivering to</div>
-                        <c:set var="a" value="${order.deliveryAddress}"/>
+                        <c:set var="_deliveryAddress" value="${order.deliveryAddress}"/>
                         <c:choose>
-                            <c:when test="${not empty a and a.present}">
-                                <div><c:out value="${a.fullName}"/></div>
-                                <div class="small"><c:out value="${a.addressLine}"/>, <c:out value="${a.city}"/> <c:out value="${a.pincode}"/></div>
-                                <div class="small text-muted">+91 <c:out value="${a.phone}"/></div>
+                            <c:when test="${not empty _deliveryAddress and _deliveryAddress.present}">
+                                <div><c:out value="${_deliveryAddress.fullName}"/></div>
+                                <div class="small"><c:out value="${_deliveryAddress.addressLine}"/>, <c:out value="${_deliveryAddress.city}"/> <c:out value="${_deliveryAddress.pincode}"/></div>
+                                <div class="small text-muted">+91 <c:out value="${_deliveryAddress.phone}"/></div>
                             </c:when>
                             <c:otherwise><div class="small text-muted">No address on this order.</div></c:otherwise>
                         </c:choose>

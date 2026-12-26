@@ -31,17 +31,17 @@
                         <tr><th>Product</th><th class="text-end">Unit price</th><th class="text-center">Qty</th><th class="text-end">Subtotal</th></tr>
                         </thead>
                         <tbody>
-                        <c:forEach var="l" items="${summary.lines}">
+                        <c:forEach var="_cartLine" items="${summary.lines}">
                             <tr>
                                 <td>
                                     <div class="d-flex align-items-center gap-2">
-                                        <img src="<c:out value='${l.imageUrl}'/>" alt="" class="cart-thumb-sm rounded">
-                                        <c:out value="${l.name}"/>
+                                        <img src="<c:out value='${_cartLine.imageUrl}'/>" alt="" class="cart-thumb-sm rounded">
+                                        <c:out value="${_cartLine.name}"/>
                                     </div>
                                 </td>
-                                <td class="text-end text-nowrap"><fmt:formatNumber value="${l.unitPrice}" type="currency" currencySymbol="₹"/></td>
-                                <td class="text-center">${l.quantity}</td>
-                                <td class="text-end text-nowrap"><fmt:formatNumber value="${l.lineTotal}" type="currency" currencySymbol="₹"/></td>
+                                <td class="text-end text-nowrap"><fmt:formatNumber value="${_cartLine.unitPrice}" type="currency" currencySymbol="₹"/></td>
+                                <td class="text-center">${_cartLine.quantity}</td>
+                                <td class="text-end text-nowrap"><fmt:formatNumber value="${_cartLine.lineTotal}" type="currency" currencySymbol="₹"/></td>
                             </tr>
                         </c:forEach>
                         </tbody>

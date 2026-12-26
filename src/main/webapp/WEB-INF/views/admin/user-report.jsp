@@ -4,7 +4,7 @@
 <c:set var="pageTitle" value="User Report" scope="request"/>
 <c:set var="adminTab" value="users" scope="request"/>
 <%@ include file="../common/header.jsp" %>
-<c:set var="qs" value="${pageContext.request.queryString}"/>
+<c:set var="_queryString" value="${pageContext.request.queryString}"/>
 
 <div class="container-fluid admin-layout">
 <div class="row g-0">
@@ -35,8 +35,8 @@
             <label class="form-label small" for="userType">User type</label>
             <select class="form-select" id="userType" name="userType">
                 <option value="">All types</option>
-                <c:forEach var="r" items="${userTypes}">
-                    <option value="${r}" ${r == userType ? 'selected' : ''}>${r.label}</option>
+                <c:forEach var="_userType" items="${userTypes}">
+                    <option value="${_userType}" ${_userType == userType ? 'selected' : ''}>${_userType.label}</option>
                 </c:forEach>
             </select>
         </div>
@@ -75,32 +75,32 @@
                 <tr><th>#</th><th>Name</th><th>Email</th><th>Registered</th><th class="text-end">Orders</th><th class="text-end">Total spent</th><th>User type</th></tr>
                 </thead>
                 <tbody>
-                <c:forEach var="r" items="${rows}">
+                <c:forEach var="_userReportRow" items="${rows}">
                     <tr>
-                        <td>${r.id}</td>
-                        <td><c:out value="${r.fullName}"/></td>
-                        <td><c:out value="${r.email}"/></td>
-                        <td class="small text-nowrap">${r.createdAtFormatted}</td>
-                        <td class="text-end">${r.orderCount}</td>
-                        <td class="text-end"><fmt:formatNumber value="${r.totalSpent}" type="currency" currencySymbol="₹"/></td>
+                        <td>${_userReportRow.id}</td>
+                        <td><c:out value="${_userReportRow.fullName}"/></td>
+                        <td><c:out value="${_userReportRow.email}"/></td>
+                        <td class="small text-nowrap">${_userReportRow.createdAtFormatted}</td>
+                        <td class="text-end">${_userReportRow.orderCount}</td>
+                        <td class="text-end"><fmt:formatNumber value="${_userReportRow.totalSpent}" type="currency" currencySymbol="₹"/></td>
                         <td>
                             <c:choose>
-                                <c:when test="${r.id == sessionScope.user.id}">
-                                    <span class="badge user-type-badge user-type-${r.userType}">${r.userType.label} (you)</span>
+                                <c:when test="${_userReportRow.id == sessionScope.user.id}">
+                                    <span class="badge user-type-badge user-type-${_userReportRow.userType}">${_userReportRow.userType.label} (you)</span>
                                 </c:when>
                                 <c:when test="${not sessionScope.user.access['MANAGE_STAFF']}">
-                                    <span class="badge user-type-badge user-type-${r.userType}">${r.userType.label}</span>
+                                    <span class="badge user-type-badge user-type-${_userReportRow.userType}">${_userReportRow.userType.label}</span>
                                 </c:when>
                                 <c:otherwise>
-                                    <span class="badge user-type-badge user-type-${r.userType} d-print-inline d-none">${r.userType.label}</span>
+                                    <span class="badge user-type-badge user-type-${_userReportRow.userType} d-print-inline d-none">${_userReportRow.userType.label}</span>
                                     <form method="post" class="no-print">
                                         <input type="hidden" name="_csrf" value="${csrfToken}">
-                                        <input type="hidden" name="userId" value="${r.id}">
-                                        <input type="hidden" name="returnQuery" value="<c:out value='${qs}'/>">
+                                        <input type="hidden" name="userId" value="${_userReportRow.id}">
+                                        <input type="hidden" name="returnQuery" value="<c:out value='${_queryString}'/>">
                                         <select name="newUserType" class="form-select form-select-sm" data-autosubmit
-                                                aria-label="User type of user ${r.id}">
-                                            <c:forEach var="ro" items="${userTypes}">
-                                                <option value="${ro}" ${ro == r.userType ? 'selected' : ''}>${ro.label}</option>
+                                                aria-label="User type of user ${_userReportRow.id}">
+                                            <c:forEach var="_userType" items="${userTypes}">
+                                                <option value="${_userType}" ${_userType == _userReportRow.userType ? 'selected' : ''}>${_userType.label}</option>
                                             </c:forEach>
                                         </select>
                                     </form>

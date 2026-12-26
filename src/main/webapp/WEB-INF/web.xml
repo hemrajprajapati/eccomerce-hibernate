@@ -9,13 +9,23 @@
          so browsers fetch the new copies instead of cached ones. -->
     <context-param>
         <param-name>assetVersion</param-name>
-        <param-value>13</param-value>
+        <param-value>14</param-value>
     </context-param>
 
-    <!-- CSRF check runs first, before the annotated filters (AdminFilter, CartCountFilter). -->
+    <!-- Catches whatever the controllers and the other filters don't handle: keep it first. -->
+    <filter>
+        <filter-name>ErrorFilter</filter-name>
+        <filter-class>com.ecommerce.controllers.common.ErrorFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>ErrorFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+
+    <!-- CSRF check runs next, before the annotated filters (AdminFilter, CartCountFilter). -->
     <filter>
         <filter-name>CsrfFilter</filter-name>
-        <filter-class>com.ecommerce.controller.CsrfFilter</filter-class>
+        <filter-class>com.ecommerce.controllers.common.CsrfFilter</filter-class>
     </filter>
     <filter-mapping>
         <filter-name>CsrfFilter</filter-name>
@@ -38,6 +48,14 @@
         </jsp-property-group>
     </jsp-config>
 
+    <error-page>
+        <error-code>400</error-code>
+        <location>/WEB-INF/views/error.jsp</location>
+    </error-page>
+    <error-page>
+        <error-code>403</error-code>
+        <location>/WEB-INF/views/error.jsp</location>
+    </error-page>
     <error-page>
         <error-code>404</error-code>
         <location>/WEB-INF/views/error.jsp</location>

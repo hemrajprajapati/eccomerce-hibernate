@@ -5,7 +5,7 @@
           <%@ include file="sidebar.jsp" %>
           <div class="col-12 col-lg admin-content"> ...page... </div>
       </div></div>
-  Set request attribute "adminTab" (dashboard | orders | users | staff | permissions) to highlight the current page.
+  Set request attribute "adminTab" (dashboard | orders | users | staff | permissions | pricing) to highlight the current page.
   Links appear only for pages the signed-in user's user_type may open (see UserType / Permission).
   Large screens: fixed sidebar. Small screens: a "Menu" bar opens it as a Bootstrap offcanvas.
 --%>
@@ -77,6 +77,10 @@
                         <a class="nav-link ${adminTab == 'permissions' ? 'active' : ''}" href="${ctx}/admin/permissions"
                            ${adminTab == 'permissions' ? 'aria-current="page"' : ''}>
                             <i class="bi bi-ui-checks-grid"></i> Permissions
+                        </a>
+                        <a class="nav-link ${adminTab == 'pricing' ? 'active' : ''}" href="${ctx}/admin/pricing"
+                           ${adminTab == 'pricing' ? 'aria-current="page"' : ''}>
+                            <i class="bi bi-tags"></i> Pricing
                         </a>
                     </c:if>
                 </nav>

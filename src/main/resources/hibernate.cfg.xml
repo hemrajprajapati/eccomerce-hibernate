@@ -8,8 +8,8 @@
              DB_URL / DB_USER / DB_PASSWORD environment variables) -->
         <property name="hibernate.connection.driver_class">org.postgresql.Driver</property>
         <property name="hibernate.connection.url">jdbc:postgresql://localhost:5432/ecommerce_db</property>
-        <property name="hibernate.connection.username">YOUR_DB_USERNAME</property>
-        <property name="hibernate.connection.password">YOUR_DB_PASSWORD</property>
+        <property name="hibernate.connection.username">postgres</property>
+        <property name="hibernate.connection.password">change_me</property>
         <property name="hibernate.connection.pool_size">10</property>
 
         <property name="hibernate.dialect">org.hibernate.dialect.PostgreSQLDialect</property>
@@ -18,12 +18,13 @@
         <property name="hibernate.format_sql">true</property>
         <property name="hibernate.current_session_context_class">thread</property>
 
-        <mapping class="com.ecommerce.model.User"/>
-        <mapping class="com.ecommerce.model.Product"/>
-        <mapping class="com.ecommerce.model.CustomerOrder"/>
-        <mapping class="com.ecommerce.model.OrderItem"/>
-        <mapping class="com.ecommerce.model.UserTypePermission"/>
-        <mapping class="com.ecommerce.model.Cart"/>
-        <mapping class="com.ecommerce.model.CartItem"/>
+        <mapping class="com.ecommerce.models.auth.User"/>
+        <mapping class="com.ecommerce.models.product.Product"/>
+        <mapping class="com.ecommerce.models.order.CustomerOrder"/>
+        <mapping class="com.ecommerce.models.order.OrderItem"/>
+        <mapping class="com.ecommerce.models.auth.UserTypePermission"/>
+        <mapping class="com.ecommerce.models.product.PricingSettings"/>
+        <mapping class="com.ecommerce.models.order.Cart"/>
+        <mapping class="com.ecommerce.models.order.CartItem"/>
     </session-factory>
 </hibernate-configuration>

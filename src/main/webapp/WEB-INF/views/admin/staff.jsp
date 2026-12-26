@@ -44,8 +44,8 @@
                             <label for="userType" class="form-label">User type</label>
                             <select class="form-select" id="userType" name="userType" required>
                                 <option value="">Choose…</option>
-                                <c:forEach var="t" items="${creatableTypes}">
-                                    <option value="${t}" ${t == selectedType ? 'selected' : ''}>${t.label}</option>
+                                <c:forEach var="_userType" items="${creatableTypes}">
+                                    <option value="${_userType}" ${_userType == selectedType ? 'selected' : ''}>${_userType.label}</option>
                                 </c:forEach>
                             </select>
                         </div>
@@ -53,8 +53,8 @@
                             <label for="supervisorId" class="form-label">Supervisor</label>
                             <select class="form-select" id="supervisorId" name="supervisorId" aria-describedby="supervisorHelp">
                                 <option value="">None</option>
-                                <c:forEach var="m" items="${salesManagers}">
-                                    <option value="${m.id}" ${m.id == selectedSupervisor ? 'selected' : ''}><c:out value="${m.fullName}"/></option>
+                                <c:forEach var="_salesManager" items="${salesManagers}">
+                                    <option value="${_salesManager.id}" ${_salesManager.id == selectedSupervisor ? 'selected' : ''}><c:out value="${_salesManager.fullName}"/></option>
                                 </c:forEach>
                             </select>
                             <div id="supervisorHelp" class="form-text">Employees only; a Sales Manager.</div>
@@ -92,11 +92,11 @@
                         <tr><th>Name</th><th>User type</th><th>Supervisor</th><th>Status</th><th>Added</th><th class="text-end">Access</th></tr>
                         </thead>
                         <tbody>
-                        <c:forEach var="s" items="${staff}">
-                            <tr class="${s.active ? '' : 'table-secondary'}">
+                        <c:forEach var="_staffMember" items="${staff}">
+                            <tr class="${_staffMember.active ? '' : 'table-secondary'}">
                                 <td>
-                                    <c:out value="${s.fullName}"/>
-                                    <div class="small text-muted"><c:out value="${s.email}"/></div>
+                                    <c:out value="${_staffMember.fullName}"/>
+                                    <div class="small text-muted"><c:out value="${_staffMember.email}"/></div>
                                 </td>
                                 <td>
                                     <c:choose>
@@ -104,53 +104,53 @@
                                             <form method="post" action="${ctx}/admin/staff">
                                                 <input type="hidden" name="_csrf" value="${csrfToken}">
                                                 <input type="hidden" name="action" value="type">
-                                                <input type="hidden" name="userId" value="${s.id}">
+                                                <input type="hidden" name="userId" value="${_staffMember.id}">
                                                 <select name="userType" class="form-select form-select-sm" data-autosubmit
-                                                        aria-label="User type of ${s.fullName}">
-                                                    <c:forEach var="t" items="${staffTypes}">
-                                                        <option value="${t}" ${t == s.userType ? 'selected' : ''}>${t.label}</option>
+                                                        aria-label="User type of ${_staffMember.fullName}">
+                                                    <c:forEach var="_staffType" items="${staffTypes}">
+                                                        <option value="${_staffType}" ${_staffType == _staffMember.userType ? 'selected' : ''}>${_staffType.label}</option>
                                                     </c:forEach>
                                                 </select>
                                             </form>
                                         </c:when>
                                         <c:otherwise>
-                                            <span class="badge user-type-badge user-type-${s.userType}">${s.userType.label}</span>
+                                            <span class="badge user-type-badge user-type-${_staffMember.userType}">${_staffMember.userType.label}</span>
                                         </c:otherwise>
                                     </c:choose>
                                 </td>
                                 <td>
                                     <c:choose>
-                                        <c:when test="${isStaffAdmin and s.userType == 'EMPLOYEE'}">
+                                        <c:when test="${isStaffAdmin and _staffMember.userType == 'EMPLOYEE'}">
                                             <form method="post" action="${ctx}/admin/staff">
                                                 <input type="hidden" name="_csrf" value="${csrfToken}">
                                                 <input type="hidden" name="action" value="supervisor">
-                                                <input type="hidden" name="userId" value="${s.id}">
+                                                <input type="hidden" name="userId" value="${_staffMember.id}">
                                                 <select name="supervisorId" class="form-select form-select-sm" data-autosubmit
-                                                        aria-label="Supervisor of ${s.fullName}">
+                                                        aria-label="Supervisor of ${_staffMember.fullName}">
                                                     <option value="">None</option>
-                                                    <c:forEach var="m" items="${salesManagers}">
-                                                        <option value="${m.id}" ${m.id == s.supervisor.id ? 'selected' : ''}><c:out value="${m.fullName}"/></option>
+                                                    <c:forEach var="_salesManager" items="${salesManagers}">
+                                                        <option value="${_salesManager.id}" ${_salesManager.id == _staffMember.supervisorId ? 'selected' : ''}><c:out value="${_salesManager.fullName}"/></option>
                                                     </c:forEach>
                                                 </select>
                                             </form>
                                         </c:when>
-                                        <c:when test="${not empty s.supervisor}"><c:out value="${s.supervisor.fullName}"/></c:when>
+                                        <c:when test="${not empty _staffMember.supervisorId}"><c:out value="${_staffMember.supervisorName}"/></c:when>
                                         <c:otherwise><span class="text-muted">&mdash;</span></c:otherwise>
                                     </c:choose>
                                 </td>
                                 <td>
-                                    <span class="badge ${s.active ? 'text-bg-success' : 'text-bg-secondary'}">${s.active ? 'Active' : 'Deactivated'}</span>
+                                    <span class="badge ${_staffMember.active ? 'text-bg-success' : 'text-bg-secondary'}">${_staffMember.active ? 'Active' : 'Deactivated'}</span>
                                 </td>
-                                <td class="small text-nowrap">${s.createdAtFormatted}</td>
+                                <td class="small text-nowrap">${_staffMember.createdAtFormatted}</td>
                                 <td class="text-end">
                                     <form method="post" action="${ctx}/admin/staff">
                                         <input type="hidden" name="_csrf" value="${csrfToken}">
                                         <input type="hidden" name="action" value="active">
-                                        <input type="hidden" name="userId" value="${s.id}">
-                                        <input type="hidden" name="active" value="${!s.active}">
-                                        <button type="submit" class="btn btn-sm ${s.active ? 'btn-outline-danger' : 'btn-outline-success'} text-nowrap">
-                                            <i class="bi ${s.active ? 'bi-person-slash' : 'bi-person-check'}"></i>
-                                            ${s.active ? 'Deactivate' : 'Reactivate'}
+                                        <input type="hidden" name="userId" value="${_staffMember.id}">
+                                        <input type="hidden" name="active" value="${!_staffMember.active}">
+                                        <button type="submit" class="btn btn-sm ${_staffMember.active ? 'btn-outline-danger' : 'btn-outline-success'} text-nowrap">
+                                            <i class="bi ${_staffMember.active ? 'bi-person-slash' : 'bi-person-check'}"></i>
+                                            ${_staffMember.active ? 'Deactivate' : 'Reactivate'}
                                         </button>
                                     </form>
                                 </td>
@@ -169,11 +169,11 @@
     <div class="card shadow-sm mt-4">
                 <div class="card-header bg-white fw-semibold"><i class="bi bi-key"></i> What each user type can do</div>
                 <ul class="list-group list-group-flush small">
-                    <c:forEach var="t" items="${staffTypes}">
+                    <c:forEach var="_staffType" items="${staffTypes}">
                         <li class="list-group-item">
-                            <div class="fw-semibold mb-1">${t.label}</div>
-                            <c:forEach var="p" items="${t.permissions}">
-                                <span class="badge text-bg-light border me-1 mb-1">${p.label}</span>
+                            <div class="fw-semibold mb-1">${_staffType.label}</div>
+                            <c:forEach var="_permission" items="${_staffType.permissions}">
+                                <span class="badge text-bg-light border me-1 mb-1">${_permission.label}</span>
                             </c:forEach>
                         </li>
                     </c:forEach>

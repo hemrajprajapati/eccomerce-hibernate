@@ -1,5 +1,5 @@
 <%@ page contentType="text/html;charset=UTF-8" %>
-<%-- Itemized charges for ${summary} (a CartSummary). Used by cart.jsp and order-summary.jsp. --%>
+<%-- Itemized charges for ${summary} (a CartResponseDto). Used by cart.jsp and order-summary.jsp. --%>
 <dl class="price-breakdown mb-0">
     <div class="d-flex justify-content-between">
         <dt class="fw-normal">Items (${summary.itemCount})</dt>

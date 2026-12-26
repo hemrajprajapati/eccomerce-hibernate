@@ -1,42 +1,42 @@
 package com.ecommerce.util;
 
-import jakarta.servlet.http.HttpServletResponse;
-
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.util.List;
+
+import jakarta.servlet.http.HttpServletResponse;
 
 public final class CsvUtil {
 
     private CsvUtil() {
     }
 
-    public static PrintWriter start(HttpServletResponse resp, String filename) throws IOException {
-        resp.setContentType("text/csv;charset=UTF-8");
-        resp.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
-        PrintWriter out = resp.getWriter();
+    public static PrintWriter start(HttpServletResponse _response, String filename) throws IOException {
+        _response.setContentType("text/csv;charset=UTF-8");
+        _response.setHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
+        PrintWriter out = _response.getWriter();
         out.write('﻿'); // BOM so Excel detects UTF-8
         return out;
     }
 
     public static void row(PrintWriter out, List<?> values) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < values.size(); i++) {
-            if (i > 0) sb.append(',');
-            sb.append(escape(values.get(i)));
+        StringBuilder _builder = new StringBuilder();
+        for (int _index = 0; _index < values.size(); _index++) {
+            if (_index > 0) _builder.append(',');
+            _builder.append(escape(values.get(_index)));
         }
-        out.print(sb.append("\r\n"));
+        out.print(_builder.append("\r\n"));
     }
 
     static String escape(Object value) {
-        String s = value == null ? "" : value.toString();
+        String _text = value == null ? "" : value.toString();
         // Neutralise spreadsheet formula injection
-        if (!s.isEmpty() && "=+-@\t\r".indexOf(s.charAt(0)) >= 0) {
-            s = "'" + s;
+        if (!_text.isEmpty() && "=+-@\t\r".indexOf(_text.charAt(0)) >= 0) {
+            _text = "'" + _text;
         }
-        if (s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r")) {
-            s = "\"" + s.replace("\"", "\"\"") + "\"";
+        if (_text.contains(",") || _text.contains("\"") || _text.contains("\n") || _text.contains("\r")) {
+            _text = "\"" + _text.replace("\"", "\"\"") + "\"";
         }
-        return s;
+        return _text;
     }
 }

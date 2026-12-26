@@ -64,7 +64,7 @@ Under *Authorized redirect URIs* add `http://localhost:8081/google-callback`.
 **Facebook:** Meta for Developers → your app → *Facebook Login → Settings*.
 Under *Valid OAuth Redirect URIs* add `http://localhost:8081/facebook-callback`.
 
-Set the credentials as environment variables (or in `src/main/resources/oauth.properties`, but keep secrets out of git):
+Set the credentials as environment variables (or in `.env`, which is git-ignored):
 ```bash
 export GOOGLE_CLIENT_ID=xxxx.apps.googleusercontent.com
 export GOOGLE_CLIENT_SECRET=...
@@ -112,6 +112,7 @@ mvn jetty:run -Djetty.port=8082   # use another port if 8081 is taken (8080 is u
 | `/admin/reports/payments` | Payments report, today's successful payments by default: method & payment-status filters, received online / COD cash / COD to collect, CSV, print |
 | `/admin/reports/users` | User report: search, user type & date filters, orders/spend per user, CSV export (Admin changes user types here) |
 | `/admin/permissions` | **Admin only.** Tick which permissions each staff user type has; "Reset to defaults" |
+| `/admin/pricing` | **Admin only.** Edit GST, delivery fee, free-delivery threshold, Cash on Delivery limit and maximum quantity per product |
 | `/admin/staff` | **Staff** (Admin: all staff) or **My Team** (Sales Manager: their Employees): create, change type/supervisor, deactivate |
 
 After login, admins land on `/admin`; end users land on the product list.
@@ -124,8 +125,9 @@ After login, admins land on `/admin`; end users land on the product list.
 - Prices are always read from the product at display/checkout time. Placing an order locks each product row,
   re-checks stock, decrements it, saves the order as `PENDING` and empties the cart, all in one transaction.
 - Pricing (BigDecimal, `util/PricingConfig`): GST 18% added on top of the subtotal; delivery ₹40, free when the
-  subtotal is above ₹500; max 99 per item. Override with `GST_RATE`, `FREE_DELIVERY_ABOVE`, `DELIVERY_FEE`,
-  `MAX_QTY_PER_ITEM` env vars.
+  subtotal is above ₹500; max 99 per item. These are the defaults: an Admin edits them on
+  **Admin → Pricing**, stored in the `pricing_settings` table. `GST_RATE`, `FREE_DELIVERY_ABOVE`, `DELIVERY_FEE`,
+  `COD_MAX_AMOUNT` and `MAX_QTY_PER_ITEM` (env vars or `.env`) are only used to fill that table on first start.
 
 ## Payments, OTP and emails
 **Checkout** asks for the receiver's name, mobile number, email (for the receipt) and address, then the payment method.
@@ -134,7 +136,7 @@ a verified number is saved on the account (`users.verified_phone`) so later orde
 
 | Method | Flow |
 |---|---|
-| **Cash on Delivery** | Order is placed with payment *pending*; receipt emailed. When an admin marks it **DELIVERED** the cash is recorded as received (`PAID`) and a "payment received" email goes out. Offered for orders up to ₹50,000 (`COD_MAX_AMOUNT`). |
+| **Cash on Delivery** | Order is placed with payment *pending*; receipt emailed. When an admin marks it **DELIVERED** the cash is recorded as received (`PAID`) and a "payment received" email goes out. Offered for orders up to ₹50,000 (editable on Admin → Pricing). |
 | **Pay Online (Razorpay)** | Order is placed (stock reserved), then `/payment` opens Razorpay Checkout. On success the server verifies Razorpay's HMAC-SHA256 signature before marking it paid, then emails the receipt. The customer can retry or switch to COD. |
 
 **No lost online payments.** A payment is recorded (once, with the order row locked) from whichever arrives first:
@@ -153,7 +155,7 @@ a cancelled order can't be reopened. Cancelling an order that was already paid s
 
 Every payment event also emails all active admins (plus `ADMIN_NOTIFY_EMAIL`).
 
-**Settings** (environment variables, or `src/main/resources/oauth.properties`; keep secrets in env vars):
+**Settings** (environment variables, or `.env`, which is git-ignored):
 
 | Feature | Settings | When not set |
 |---|---|---|
@@ -173,14 +175,51 @@ Razorpay test mode: card `4111 1111 1111 1111` (any future expiry / CVV), or UPI
 ## Project layout
 ```
 src/main/java/com/ecommerce/
-  model/       User, UserType, Permission, PermissionMatrix, UserTypePermission, AuthProvider, Product, Cart, CartItem, CustomerOrder, OrderItem, OrderStatus (JPA entities)
-  util/        HibernateUtil (singleton SessionFactory), CsvUtil, DateParams, OAuthSettings, GoogleConfig, FacebookConfig, OAuthProfile, PricingConfig, CartCookie,
+  models/      JPA entities and enums
+    auth/      User, UserType, AuthProvider, Permission, PermissionMatrix, UserTypePermission, UserReportRow
+    product/   Product, PricingSettings
+    order/     Cart, CartItem, CustomerOrder, OrderItem, OrderStatus, DeliveryAddress, CartOwner
+    payment/   PaymentMethod, PaymentStatus
+    common/    BaseEntity (created_at, updated_at)
+  dto/         What controllers receive (*RequestDto) and send (*ResponseDto); entities never reach a controller
+    auth/ product/ order/ payment/ common/
+  util/        HibernateUtil (singleton SessionFactory), Transactions, CsvUtil, DateParams, OAuthSettings, GoogleConfig, FacebookConfig, OAuthProfile, PricingConfig, CartCookie,
                RazorpayClient, MailService, SmsService, ReportRange
-  service/     CartService (cart + order placement, transactional), CartSummary, CartOwner, CartException,
-               PhoneOtp (checkout OTP), OrderNotifier (receipt / admin emails), OrderStats, OrderView (report filters)
-  dao/         UserDao, ProductDao, OrderDao, PermissionDao, UserReportRow
-  controller/  Servlets, CsrfFilter, AdminFilter (guards /admin/*), CartCountFilter, AppContextListener
+  services/    ProductService, UserService, OrderService (status changes, payments), PermissionService, PricingService,
+               CartService (cart + order placement), CartSummary, CartException, ValidationException,
+               PhoneOtp (checkout OTP), OrderNotifier (receipt / admin emails), OrderView (report filters)
+  repositories/ ProductRepository, UserRepository, OrderRepository, CartRepository, PermissionRepository, PricingRepository
+                (in interfaces/), each with its class in repositories/: ProductRepositoryImpl and so on
+  dao/         ProductDao, UserDao, OrderDao, CartDao, PermissionDao, PricingDao (in interfaces/), each with its class
+                in dao/: ProductDaoImpl and so on (Hibernate queries only); database failures become a DataAccessException
+  controllers/
+    auth/      Login, logout, register, forgot password, Google / Facebook login, OTP
+    home/      Home (product list), About
+    product/   Pricing
+    order/     Cart, checkout, my orders, order confirmation, order report, CartCountFilter
+    payment/   Razorpay payment, webhook, payments report
+    admin/     Dashboard, staff, permissions, user report, AdminFilter (guards /admin/*)
+    common/    RequestReader (fills request DTOs), Responses (JSON or page), ErrorFilter (safety net: logs and answers 500), CsrfFilter, AppContextListener
 src/main/webapp/WEB-INF/views/   JSPs (common/ shared header & footer, admin/ dashboard & reports)
+```
+
+Each layer calls only the next one: controller -> service -> repository -> DAO, for example
+`HomeController -> ProductService -> ProductRepository -> ProductDao`. Business rules and transactions
+(`Transactions.run`) belong in services, Hibernate queries in DAOs.
+
+## Request / response DTOs and JSON
+- `RequestReader.read(request, XRequestDto.class)` fills a DTO from a JSON body (`Content-Type: application/json`)
+  or from form fields. Only the DTO's own fields are read, so anything else a client sends (an ID, `userType` on
+  sign-up, a price) is ignored.
+- Services take request DTOs, check them (`ValidationException`), work with entities and return response DTOs made
+  with `fromEntity`. The user in the session (`user`) is a `UserResponseDto` too.
+- A client sending `Accept: application/json` gets JSON from the same URLs that show pages to a browser. Errors are
+  `{"ok": false, "message": "...", "errors": {field: problem}}` with a 4xx/5xx status.
+- JSON POSTs need the CSRF token in the `X-CSRF-Token` header. Any JSON GET returns it in a header of that name.
+
+```bash
+TOKEN=$(curl -s -c jar -H 'Accept: application/json' -D - -o /dev/null localhost:8081/ | tr -d '\r' | awk 'tolower($1)=="x-csrf-token:"{print $2}')
+curl -b jar -c jar -H 'Content-Type: application/json' -H "X-CSRF-Token: $TOKEN" -d '{"action":"add","productId":1}' localhost:8081/cart
 ```
 
 ## Security note

@@ -1,0 +1,78 @@
+FIX: ERR_TOO_MANY_REDIRECTS on http://localhost:8081/
+=====================================================
+
+WHY IT HAPPENS
+Tomcat does not find your servlets inside the JAR, so HomeServlet never runs.
+"/" then opens index.jsp, which redirects to "/" again, forever.
+
+All code changes are in one file:
+  src/main/java/com/ecommerce/Main.java
+
+
+STEP 1 - Remove this import
+---------------------------
+import org.apache.catalina.webresources.JarResourceSet;
+
+
+STEP 2 - In main(), find and DELETE this block
+----------------------------------------------
+        WebResourceRoot resources = new StandardRoot(ctx);
+        if (location.isFile()) {
+            resources.addJarResources(new JarResourceSet(
+                    resources, "/WEB-INF/classes/com/ecommerce", location.getAbsolutePath(), "/com/ecommerce"));
+        } else {
+            resources.addPreResources(new DirResourceSet(
+                    resources, "/WEB-INF/classes", location.getAbsolutePath(), "/"));
+        }
+
+Keep the "File location = ..." line above it
+and the "ctx.setResources(resources);" line below it.
+
+
+STEP 3 - PASTE this in the same place
+-------------------------------------
+        File classesDir = location.isFile() ? extractClasses(location) : location;
+        WebResourceRoot resources = new StandardRoot(ctx);
+        resources.addPreResources(new DirResourceSet(
+                resources, "/WEB-INF/classes", classesDir.getAbsolutePath(), "/"));
+
+
+STEP 4 - Add this method just before the last } of the file
+-----------------------------------------------------------
+    /** Unpacks com/ecommerce from the JAR so Tomcat can find the servlets, filters and listeners. */
+    private static File extractClasses(File jarFile) throws Exception {
+        Path dir = Files.createTempDirectory("ecommerce-classes");
+        try (JarFile jar = new JarFile(jarFile)) {
+            Enumeration<JarEntry> entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                if (entry.getName().startsWith("com/ecommerce/") && !entry.isDirectory()) {
+                    Path target = dir.resolve(entry.getName());
+                    Files.createDirectories(target.getParent());
+                    try (InputStream in = jar.getInputStream(entry)) {
+                        Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+        }
+        return dir.toFile();
+    }
+
+
+STEP 5 - Rebuild and run
+------------------------
+Stop the running server first (Ctrl+C in its terminal), then:
+
+  mvn clean package
+  java -jar target/ecommerce-app.jar
+
+Open http://localhost:8081/ - the ShopEase home page should appear.
+
+
+ONLY IF YOU USE DOCKER - change two lines in Dockerfile
+-------------------------------------------------------
+  FROM eclipse-temurin:17-jre-alpine   ->   FROM eclipse-temurin:21-jre-alpine
+  EXPOSE 8080                          ->   EXPOSE 8081
+
+The project is compiled for Java 21, so it cannot start on Java 17.
+The app listens on 8081 unless you set the PORT variable.

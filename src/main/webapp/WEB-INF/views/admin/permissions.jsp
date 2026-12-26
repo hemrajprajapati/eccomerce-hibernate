@@ -28,36 +28,36 @@
                         <th scope="col" class="text-center">
                             <span class="badge user-type-badge user-type-ADMIN">Admin</span>
                         </th>
-                        <c:forEach var="t" items="${staffTypes}">
+                        <c:forEach var="_staffType" items="${staffTypes}">
                             <th scope="col" class="text-center">
-                                <span class="badge user-type-badge user-type-${t}">${t.label}</span>
+                                <span class="badge user-type-badge user-type-${_staffType.userType}">${_staffType.label}</span>
                             </th>
                         </c:forEach>
                     </tr>
                     </thead>
                     <tbody>
-                    <c:forEach var="p" items="${permissions}">
+                    <c:forEach var="_permission" items="${permissions}">
                         <tr>
                             <th scope="row" class="fw-normal">
-                                ${p.label}
-                                <c:if test="${p == 'MANAGE_STAFF'}"><div class="small text-muted">Admin only, cannot be granted</div></c:if>
-                                <c:if test="${p == 'MANAGE_TEAM'}"><div class="small text-muted">Creates Employees who report to them</div></c:if>
+                                ${_permission.label}
+                                <c:if test="${_permission == 'MANAGE_STAFF'}"><div class="small text-muted">Admin only, cannot be granted</div></c:if>
+                                <c:if test="${_permission == 'MANAGE_TEAM'}"><div class="small text-muted">Creates Employees who report to them</div></c:if>
                             </th>
                             <td class="text-center">
                                 <input class="form-check-input" type="checkbox" checked disabled
-                                       aria-label="Admin: ${p.label} (always on)">
+                                       aria-label="Admin: ${_permission.label} (always on)">
                             </td>
-                            <c:forEach var="t" items="${staffTypes}">
+                            <c:forEach var="_staffType" items="${staffTypes}">
                                 <td class="text-center">
                                     <c:choose>
-                                        <c:when test="${p == 'MANAGE_STAFF'}">
+                                        <c:when test="${_permission == 'MANAGE_STAFF'}">
                                             <input class="form-check-input" type="checkbox" disabled
-                                                   aria-label="${t.label}: ${p.label} (admin only)">
+                                                   aria-label="${_staffType.label}: ${_permission.label} (admin only)">
                                         </c:when>
                                         <c:otherwise>
-                                            <input class="form-check-input" type="checkbox" name="grant" value="${t}:${p}"
-                                                   ${t.permissions.contains(p) ? 'checked' : ''}
-                                                   aria-label="${t.label}: ${p.label}">
+                                            <input class="form-check-input" type="checkbox" name="grant" value="${_staffType.userType}:${_permission}"
+                                                   ${_staffType.permissions.contains(_permission) ? 'checked' : ''}
+                                                   aria-label="${_staffType.label}: ${_permission.label}">
                                         </c:otherwise>
                                     </c:choose>
                                 </td>

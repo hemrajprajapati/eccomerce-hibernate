@@ -2,32 +2,46 @@ package com.ecommerce.util;
 
 import java.math.BigDecimal;
 
+import com.ecommerce.common.config.AppConfig;
+import com.ecommerce.models.product.PricingSettings;
+
 /**
- * B2C pricing rules (BigDecimal only). Override with environment variables / -D properties:
- * GST_RATE (default 0.18), FREE_DELIVERY_ABOVE (default 500), DELIVERY_FEE (default 40),
- * COD_MAX_AMOUNT (default 50000).
- * Prices are shown exclusive of GST; GST is added on top in the cart and order summary.
+ * In-memory copy of the pricing_settings row. Loaded at startup and replaced whenever an admin
+ * saves the Pricing page (PricingService). Until it is loaded, the defaults apply.
+ *
+ * <p>GST_RATE, FREE_DELIVERY_ABOVE, DELIVERY_FEE, COD_MAX_AMOUNT and MAX_QTY_PER_ITEM (environment
+ * variables or .env) only fill the row the first time; after that the database value wins.
+ * Prices are shown exclusive of GST; GST is added on top in the cart and order summary.</p>
  */
 public final class PricingConfig {
 
-    public static final BigDecimal GST_RATE = decimal("GST_RATE", "0.18");
-    /** Orders whose subtotal is ABOVE this amount get free delivery. */
-    public static final BigDecimal FREE_DELIVERY_ABOVE = decimal("FREE_DELIVERY_ABOVE", "500.00");
-    public static final BigDecimal DELIVERY_FEE = decimal("DELIVERY_FEE", "40.00");
-    /** Largest order total (incl. GST and delivery) that may be paid by Cash on Delivery. */
-    public static final BigDecimal COD_MAX_AMOUNT = decimal("COD_MAX_AMOUNT", "50000.00");
-    /** Most units of one product per order line. */
-    public static final int MAX_QTY_PER_ITEM = 99;
+    private static volatile PricingSettings current = defaults();
 
     private PricingConfig() {
     }
 
+    /** The settings in force now. Keep the returned object while calculating, so one total never mixes two versions. */
+    public static PricingSettings current() {
+        return current;
+    }
+
+    public static void replace(PricingSettings settings) {
+        current = settings;
+    }
+
+    public static PricingSettings defaults() {
+        return new PricingSettings(
+                decimal("GST_RATE", "0.18"),
+                decimal("FREE_DELIVERY_ABOVE", "500.00"),
+                decimal("DELIVERY_FEE", "40.00"),
+                decimal("COD_MAX_AMOUNT", "50000.00"),
+                decimal("MAX_QTY_PER_ITEM", "99").intValue());
+    }
+
     private static BigDecimal decimal(String key, String fallback) {
-        String v = System.getenv(key);
-        if (v == null || v.isBlank()) v = System.getProperty(key);
         try {
-            return new BigDecimal(v == null || v.isBlank() ? fallback : v.trim());
-        } catch (NumberFormatException e) {
+            return new BigDecimal(AppConfig.get(key, fallback));
+        } catch (NumberFormatException _exception) {
             return new BigDecimal(fallback);
         }
     }

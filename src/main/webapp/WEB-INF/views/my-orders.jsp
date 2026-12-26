@@ -34,19 +34,19 @@
                         <tr><th>Order</th><th>Items</th><th>Payment</th><th>Status</th><th class="text-end">Amount</th><th></th></tr>
                         </thead>
                         <tbody>
-                        <c:forEach var="o" items="${orders}">
+                        <c:forEach var="_order" items="${orders}">
                             <tr>
-                                <td>#${o.id}<div class="small text-muted text-nowrap">${o.orderDateFormatted}</div></td>
-                                <td class="small"><c:out value="${o.itemSummary}"/></td>
-                                <td class="text-nowrap small">${o.paymentMethod.label}
-                                    <div><span class="badge pay-${o.paymentBadge}">${o.paymentStatusLabel}</span></div></td>
-                                <td><span class="badge status-${o.status}">${o.status}</span></td>
-                                <td class="text-end text-nowrap fw-semibold"><fmt:formatNumber value="${o.totalAmount}" type="currency" currencySymbol="₹"/></td>
+                                <td>#${_order.id}<div class="small text-muted text-nowrap">${_order.orderDateFormatted}</div></td>
+                                <td class="small"><c:out value="${_order.itemSummary}"/></td>
+                                <td class="text-nowrap small">${_order.paymentMethod.label}
+                                    <div><span class="badge pay-${_order.paymentBadge}">${_order.paymentStatusLabel}</span></div></td>
+                                <td><span class="badge status-${_order.status}">${_order.status}</span></td>
+                                <td class="text-end text-nowrap fw-semibold"><fmt:formatNumber value="${_order.totalAmount}" type="currency" currencySymbol="₹"/></td>
                                 <td class="text-end text-nowrap">
-                                    <c:if test="${o.awaitingOnlinePayment}">
-                                        <a href="${ctx}/payment?id=${o.id}" class="btn btn-sm btn-primary">Pay now</a>
+                                    <c:if test="${_order.awaitingOnlinePayment}">
+                                        <a href="${ctx}/payment?id=${_order.id}" class="btn btn-sm btn-primary">Pay now</a>
                                     </c:if>
-                                    <a href="${ctx}/receipt?id=${o.id}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-receipt"></i> Receipt</a>
+                                    <a href="${ctx}/receipt?id=${_order.id}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-receipt"></i> Receipt</a>
                                 </td>
                             </tr>
                         </c:forEach>

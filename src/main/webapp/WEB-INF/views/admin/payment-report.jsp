@@ -27,13 +27,13 @@
     <p class="text-muted mb-3"><i class="bi bi-calendar3"></i> <c:out value="${range.label}"/> (by order date)</p>
 
     <div class="d-flex flex-wrap gap-2 mb-3 no-print" aria-label="Date range">
-        <c:forEach var="p" items="${range.presets}">
+        <c:forEach var="_preset" items="${range.presets}">
             <c:url var="presetUrl" value="/admin/reports/payments">
-                <c:param name="range" value="${p.key}"/>
+                <c:param name="range" value="${_preset.key}"/>
                 <c:param name="method" value="${method}"/>
                 <c:param name="paymentStatus" value="${paymentStatus}"/>
             </c:url>
-            <a href="${presetUrl}" class="btn btn-sm ${range.key == p.key ? 'btn-dark' : 'btn-outline-secondary'}">${p.label}</a>
+            <a href="${presetUrl}" class="btn btn-sm ${range.key == _preset.key ? 'btn-dark' : 'btn-outline-secondary'}">${_preset.label}</a>
         </c:forEach>
     </div>
 
@@ -50,8 +50,8 @@
             <label class="form-label small" for="method">Method</label>
             <select class="form-select" id="method" name="method">
                 <option value="">All methods</option>
-                <c:forEach var="m" items="${methods}">
-                    <option value="${m}" ${m == method ? 'selected' : ''}>${m.label}</option>
+                <c:forEach var="_paymentMethod" items="${methods}">
+                    <option value="${_paymentMethod}" ${_paymentMethod == method ? 'selected' : ''}>${_paymentMethod.label}</option>
                 </c:forEach>
             </select>
         </div>
@@ -95,21 +95,21 @@
                 <tr><th>Order</th><th>Customer</th><th>Method</th><th>Payment</th><th>Transaction</th><th>Order status</th><th class="text-end">Amount</th></tr>
                 </thead>
                 <tbody>
-                <c:forEach var="o" items="${payments}">
+                <c:forEach var="_order" items="${payments}">
                     <tr>
-                        <td>#${o.id}<div class="small text-muted text-nowrap">${o.orderDateFormatted}</div></td>
-                        <td><c:out value="${o.user.fullName}"/><div class="small text-muted"><c:out value="${o.user.email}"/></div></td>
+                        <td>#${_order.id}<div class="small text-muted text-nowrap">${_order.orderDateFormatted}</div></td>
+                        <td><c:out value="${_order.customerName}"/><div class="small text-muted"><c:out value="${_order.customerEmail}"/></div></td>
                         <td class="text-nowrap">
                             <c:choose>
-                                <c:when test="${o.cashOnDelivery}"><i class="bi bi-cash-coin text-success"></i> COD</c:when>
+                                <c:when test="${_order.cashOnDelivery}"><i class="bi bi-cash-coin text-success"></i> COD</c:when>
                                 <c:otherwise><i class="bi bi-credit-card text-primary"></i> Online</c:otherwise>
                             </c:choose>
                         </td>
-                        <td><span class="badge pay-${o.paymentBadge}">${o.paymentStatusLabel}</span>
-                            <c:if test="${o.paid}"><div class="small text-muted text-nowrap">${o.paidAtFormatted}</div></c:if></td>
-                        <td class="small"><c:out value="${empty o.razorpayPaymentId ? '—' : o.razorpayPaymentId}"/></td>
-                        <td><span class="badge status-${o.status}">${o.status}</span></td>
-                        <td class="text-end text-nowrap fw-semibold"><fmt:formatNumber value="${o.totalAmount}" type="currency" currencySymbol="₹"/></td>
+                        <td><span class="badge pay-${_order.paymentBadge}">${_order.paymentStatusLabel}</span>
+                            <c:if test="${_order.paid}"><div class="small text-muted text-nowrap">${_order.paidAtFormatted}</div></c:if></td>
+                        <td class="small"><c:out value="${empty _order.razorpayPaymentId ? '—' : _order.razorpayPaymentId}"/></td>
+                        <td><span class="badge status-${_order.status}">${_order.status}</span></td>
+                        <td class="text-end text-nowrap fw-semibold"><fmt:formatNumber value="${_order.totalAmount}" type="currency" currencySymbol="₹"/></td>
                     </tr>
                 </c:forEach>
                 <c:if test="${empty payments}">

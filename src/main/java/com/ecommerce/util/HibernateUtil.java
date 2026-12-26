@@ -3,10 +3,12 @@ package com.ecommerce.util;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
 
+import com.ecommerce.common.config.AppConfig;
+
 /**
  * Lazily-initialised, thread-safe singleton holder for the Hibernate SessionFactory.
  * Settings come from hibernate.cfg.xml; DB_URL, DB_USER and DB_PASSWORD
- * environment variables (or -D system properties) override the connection settings.
+ * from environment variables or .env override the connection settings.
  */
 public final class HibernateUtil {
 
@@ -16,30 +18,30 @@ public final class HibernateUtil {
     }
 
     public static SessionFactory getSessionFactory() {
-        SessionFactory sf = sessionFactory;
-        if (sf == null) {
+        SessionFactory _sessionFactory = sessionFactory;
+        if (_sessionFactory == null) {
             synchronized (HibernateUtil.class) {
-                sf = sessionFactory;
-                if (sf == null) {
-                    sessionFactory = sf = buildSessionFactory();
+                _sessionFactory = sessionFactory;
+                if (_sessionFactory == null) {
+                    sessionFactory = _sessionFactory = buildSessionFactory();
                 }
             }
         }
-        return sf;
+        return _sessionFactory;
     }
 
     private static SessionFactory buildSessionFactory() {
-        Configuration cfg = new Configuration().configure("hibernate.cfg.xml");
-        override(cfg, "hibernate.connection.url", "DB_URL");
-        override(cfg, "hibernate.connection.username", "DB_USER");
-        override(cfg, "hibernate.connection.password", "DB_PASSWORD");
-        return cfg.buildSessionFactory();
+        Configuration _configuration = new Configuration().configure("hibernate.cfg.xml");
+        override(_configuration, "hibernate.connection.url", "DB_URL");
+        override(_configuration, "hibernate.connection.username", "DB_USER");
+        override(_configuration, "hibernate.connection.password", "DB_PASSWORD");
+        return _configuration.buildSessionFactory();
     }
 
-    private static void override(Configuration cfg, String property, String key) {
-        String value = System.getProperty(key, System.getenv(key));
-        if (value != null && !value.isBlank()) {
-            cfg.setProperty(property, value);
+    private static void override(Configuration _configuration, String property, String key) {
+        String value = AppConfig.get(key, null);
+        if (value != null) {
+            _configuration.setProperty(property, value);
         }
     }
 

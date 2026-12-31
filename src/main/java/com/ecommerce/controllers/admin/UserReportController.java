@@ -2,7 +2,6 @@ package com.ecommerce.controllers.admin;
 
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.logging.Level;
@@ -17,11 +16,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.ecommerce.controllers.common.RequestReader;
 import com.ecommerce.controllers.common.Responses;
 import com.ecommerce.dto.auth.UserReportRowResponseDto;
+import com.ecommerce.dto.auth.UserReportTotalsResponseDto;
 import com.ecommerce.dto.auth.UserResponseDto;
 import com.ecommerce.dto.auth.UserTypeChangeRequestDto;
 import com.ecommerce.services.UserService;
 import com.ecommerce.services.ValidationException;
 import com.ecommerce.models.auth.UserType;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 import com.ecommerce.util.CsvUtil;
 import com.ecommerce.util.DateParams;
 
@@ -29,7 +30,7 @@ import com.ecommerce.util.DateParams;
 public class UserReportController extends HttpServlet {
 
     private static final Logger LOG = Logger.getLogger(UserReportController.class.getName());
-    private final UserService userService = new UserService();
+    private final UserServiceInterface userService = new UserService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -56,16 +57,12 @@ public class UserReportController extends HttpServlet {
             return;
         }
         request.setAttribute("rows", rows);
-        request.setAttribute("adminTotal",
-                rows.stream().filter(_userReportRow -> _userReportRow.getUserType() == UserType.ADMIN).count());
-        request.setAttribute("staffTotal",
-                rows.stream().filter(_userReportRow -> _userReportRow.getUserType().isStaff()).count());
-        request.setAttribute("endUserTotal",
-                rows.stream().filter(_userReportRow -> _userReportRow.getUserType() == UserType.END_USER).count());
-        request.setAttribute("buyers",
-                rows.stream().filter(_userReportRow -> _userReportRow.getOrderCount() > 0).count());
-        request.setAttribute("totalSpent", rows.stream().map(UserReportRowResponseDto::getTotalSpent)
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        UserReportTotalsResponseDto _totals = userService.calculateReportTotals(rows);
+        request.setAttribute("adminTotal", _totals.getAdminCount());
+        request.setAttribute("staffTotal", _totals.getStaffCount());
+        request.setAttribute("endUserTotal", _totals.getEndUserCount());
+        request.setAttribute("buyers", _totals.getBuyerCount());
+        request.setAttribute("totalSpent", _totals.getTotalSpent());
         request.setAttribute("userTypes", UserType.values());
         request.setAttribute("q", search);
         request.setAttribute("userType", userType);

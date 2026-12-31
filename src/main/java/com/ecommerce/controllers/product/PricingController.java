@@ -18,6 +18,7 @@ import com.ecommerce.dto.product.PricingRequestDto;
 import com.ecommerce.dto.product.PricingResponseDto;
 import com.ecommerce.services.PricingService;
 import com.ecommerce.services.ValidationException;
+import com.ecommerce.services.serviceInterfaces.PricingServiceInterface;
 
 /** Admin-only page (AdminFilter: MANAGE_STAFF) to edit GST, delivery, Cash on Delivery and quantity limits. */
 @WebServlet("/admin/pricing")
@@ -25,7 +26,7 @@ public class PricingController extends HttpServlet {
 
     private static final Logger LOG = Logger.getLogger(PricingController.class.getName());
 
-    private final PricingService pricingService = new PricingService();
+    private final PricingServiceInterface pricingService = new PricingService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {

@@ -2,13 +2,13 @@ package com.ecommerce.util;
 
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
-
 import com.ecommerce.common.config.AppConfig;
+
 
 /**
  * Lazily-initialised, thread-safe singleton holder for the Hibernate SessionFactory.
- * Settings come from hibernate.cfg.xml; DB_URL, DB_USER and DB_PASSWORD
- * from environment variables or .env override the connection settings.
+ * Settings come from hibernate.cfg.xml; its URL is filled in with DB_HOST, DB_PORT and DB_NAME.
+ * DB_URL, DB_USER and DB_PASSWORD from environment variables or .env override the connection settings.
  */
 public final class HibernateUtil {
 
@@ -35,6 +35,9 @@ public final class HibernateUtil {
         override(_configuration, "hibernate.connection.url", "DB_URL");
         override(_configuration, "hibernate.connection.username", "DB_USER");
         override(_configuration, "hibernate.connection.password", "DB_PASSWORD");
+        // Fill in ${DB_HOST} etc., whether the URL came from DB_URL or from hibernate.cfg.xml.
+        String url = _configuration.getProperty("hibernate.connection.url");
+        _configuration.setProperty("hibernate.connection.url", AppConfig.resolve(url));
         return _configuration.buildSessionFactory();
     }
 

@@ -16,6 +16,7 @@ import com.ecommerce.dto.auth.RegisterRequestDto;
 import com.ecommerce.dto.auth.UserResponseDto;
 import com.ecommerce.services.UserService;
 import com.ecommerce.services.ValidationException;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 
 @WebServlet("/register")
 public class RegisterController extends HttpServlet {
@@ -23,7 +24,7 @@ public class RegisterController extends HttpServlet {
     private static final Logger LOG = Logger.getLogger(RegisterController.class.getName());
     private static final String VIEW = "/WEB-INF/views/register.jsp";
 
-    private final UserService userService = new UserService();
+    private final UserServiceInterface userService = new UserService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {

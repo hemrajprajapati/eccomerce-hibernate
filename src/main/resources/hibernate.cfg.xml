@@ -4,10 +4,10 @@
         "http://www.hibernate.org/dtd/hibernate-configuration-3.0.dtd">
 <hibernate-configuration>
     <session-factory>
-        <!-- JDBC connection (placeholders: edit here, or override with the
-             DB_URL / DB_USER / DB_PASSWORD environment variables) -->
+        <!-- JDBC connection (DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD come
+             from environment variables or .env; DB_URL, if set, replaces the whole URL) -->
         <property name="hibernate.connection.driver_class">org.postgresql.Driver</property>
-        <property name="hibernate.connection.url">jdbc:postgresql://localhost:5432/ecommerce_db</property>
+        <property name="hibernate.connection.url">jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}</property>
         <property name="hibernate.connection.username">postgres</property>
         <property name="hibernate.connection.password">change_me</property>
         <property name="hibernate.connection.pool_size">10</property>

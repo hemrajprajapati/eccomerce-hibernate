@@ -6,11 +6,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.ecommerce.dto.order.CartItemResponseDto;
+import com.ecommerce.dto.order.CartLineResponseDto;
 import com.ecommerce.dto.order.CartRequestDto;
 import com.ecommerce.dto.order.CartResponseDto;
 import com.ecommerce.dto.order.CheckoutRequestDto;
 import com.ecommerce.dto.order.OrderResponseDto;
-import com.ecommerce.models.auth.User;
 import com.ecommerce.models.order.Cart;
 import com.ecommerce.models.order.CartItem;
 import com.ecommerce.models.order.CartOwner;
@@ -19,32 +20,47 @@ import com.ecommerce.models.order.DeliveryAddress;
 import com.ecommerce.models.payment.PaymentMethod;
 import com.ecommerce.models.payment.PaymentStatus;
 import com.ecommerce.models.product.Product;
-import com.ecommerce.repositories.CartRepositoryImpl;
-import com.ecommerce.repositories.OrderRepositoryImpl;
-import com.ecommerce.repositories.ProductRepositoryImpl;
-import com.ecommerce.repositories.UserRepositoryImpl;
-import com.ecommerce.repositories.interfaces.CartRepository;
-import com.ecommerce.repositories.interfaces.OrderRepository;
-import com.ecommerce.repositories.interfaces.ProductRepository;
-import com.ecommerce.repositories.interfaces.UserRepository;
+import com.ecommerce.repositories.CartRepository;
+import com.ecommerce.repositories.OrderRepository;
+import com.ecommerce.repositories.ProductRepository;
+import com.ecommerce.repositories.UserRepository;
+import com.ecommerce.repositories.interfaces.CartRepositoryInterface;
+import com.ecommerce.repositories.interfaces.OrderRepositoryInterface;
+import com.ecommerce.repositories.interfaces.ProductRepositoryInterface;
+import com.ecommerce.repositories.interfaces.UserRepositoryInterface;
+import com.ecommerce.services.serviceInterfaces.CartServiceInterface;
+import com.ecommerce.services.serviceInterfaces.OrderNotifierInterface;
 import com.ecommerce.util.PricingConfig;
 import com.ecommerce.util.RazorpayClient;
 import com.ecommerce.util.Transactions;
 
-/**
- * Cart and checkout logic. Every write runs in its own transaction and is rolled back on any exception.
- * Works for logged-in users and anonymous visitors alike (see {@link CartOwner}).
- */
-public class CartService {
+/** {@link CartServiceInterface} using the repositories. */
+public class CartService implements CartServiceInterface {
 
-    private final CartRepository cartRepository = new CartRepositoryImpl();
-    private final ProductRepository productRepository = new ProductRepositoryImpl();
-    private final OrderRepository orderRepository = new OrderRepositoryImpl();
-    private final UserRepository userRepository = new UserRepositoryImpl();
+    private final CartRepositoryInterface cartRepository;
+    private final ProductRepositoryInterface productRepository;
+    private final OrderRepositoryInterface orderRepository;
+    private final UserRepositoryInterface userRepository;
+    private final OrderNotifierInterface orderNotifier;
+
+    public CartService() {
+        this(new CartRepository(), new ProductRepository(), new OrderRepository(), new UserRepository(),
+             new OrderNotifier());
+    }
+
+    public CartService(CartRepositoryInterface cartRepository, ProductRepositoryInterface productRepository,
+                       OrderRepositoryInterface orderRepository, UserRepositoryInterface userRepository,
+                       OrderNotifierInterface orderNotifier) {
+        this.cartRepository = cartRepository;
+        this.productRepository = productRepository;
+        this.orderRepository = orderRepository;
+        this.userRepository = userRepository;
+        this.orderNotifier = orderNotifier;
+    }
 
     // ---------------- cart operations ----------------
 
-    /** Carries out the requested action (add, update or remove). An unknown action changes nothing. */
+    @Override
     public void apply(CartOwner owner, CartRequestDto _cartRequestDto) throws CartException {
         long productId = _cartRequestDto.productId();
         switch (_cartRequestDto.action()) {
@@ -129,7 +145,7 @@ public class CartService {
         });
     }
 
-    /** The cart priced at current product prices. Empty if there is no cart; owner may be null (no cart yet). */
+    @Override
     public CartResponseDto getCart(CartOwner owner) {
         if (owner == null) {
             return CartResponseDto.fromSummary(CartSummary.of(List.of()));
@@ -140,26 +156,19 @@ public class CartService {
 
     private CartSummary summarize(CartOwner owner) {
         List<CartSummary.Line> lines = new ArrayList<>();
-        Cart cart = cartRepository.find(owner).orElse(null);
-        if (cart != null) {
-            for (CartItem _cartItem : cart.getItems()) {
-                Product _product = _cartItem.getProduct();
-                lines.add(new CartSummary.Line(_product.getId(), _product.getName(), _product.getImageUrl(), _product.getPrice(),
-                        _cartItem.getQuantity(), _product.getStockQuantity()));
-            }
+        for (CartItemResponseDto _cartItem : cartRepository.findItems(owner)) {
+            lines.add(new CartSummary.Line(_cartItem.getProductId(), _cartItem.getProductName(), _cartItem.getImageUrl(),
+                    _cartItem.getUnitPrice(), _cartItem.getQuantity(), _cartItem.getStockQuantity()));
         }
         return CartSummary.of(lines);
     }
 
-    /** Total units in the cart (for the header badge). */
+    @Override
     public int countItems(CartOwner owner) {
         return cartRepository.countUnits(owner);
     }
 
-    /**
-     * On login: moves the anonymous visitor's cart into the user's cart (quantities added,
-     * capped at stock and the per-line maximum), then deletes the guest cart.
-     */
+    @Override
     public void mergeGuestCart(String guestToken, long userId) throws CartException {
         Transactions.run(() -> {
             Cart guest = cartRepository.find(CartOwner.guest(guestToken)).orElse(null);
@@ -194,11 +203,40 @@ public class CartService {
 
     // ---------------- checkout ----------------
 
-    /**
-     * Checks the delivery address, the OTP-verified mobile number and the payment method, then places the order.
-     * Throws ValidationException with one message per wrong field.
-     */
-    public OrderResponseDto placeOrder(long userId, CheckoutRequestDto _checkoutRequestDto)
+    @Override
+    public String findCheckoutProblem(CartResponseDto _cartResponseDto) {
+        if (_cartResponseDto.isEmpty()) {
+            return "Your cart is empty. Add some products first.";
+        }
+        List<String> problems = new ArrayList<>();
+        for (CartLineResponseDto _line : _cartResponseDto.getLines()) {
+            if (_line.isAvailable()) {
+                continue;
+            }
+            if (_line.getStockQuantity() == 0) {
+                problems.add(_line.getName() + " is out of stock");
+            } else {
+                problems.add("only " + _line.getStockQuantity() + " of " + _line.getName() + " left");
+            }
+        }
+        if (problems.isEmpty()) {
+            return null;
+        } else {
+            return "Please update your cart: " + String.join("; ", problems) + ".";
+        }
+    }
+
+    @Override
+    public PaymentMethod defaultPaymentMethod(CartResponseDto _cartResponseDto) {
+        if (_cartResponseDto.isCodAvailable() || !RazorpayClient.isConfigured()) {
+            return PaymentMethod.COD;
+        } else {
+            return PaymentMethod.ONLINE;
+        }
+    }
+
+    @Override
+    public OrderResponseDto placeOrder(long userId, CheckoutRequestDto _checkoutRequestDto, String baseUrl)
             throws ValidationException, CartException {
         CartSummary summary = summarize(CartOwner.user(userId));
         if (summary.isEmpty()) {
@@ -211,7 +249,7 @@ public class CartService {
 
         Map<String, String> errors = new LinkedHashMap<>(address.validate());
         // The mobile number must have been verified by OTP (now, or on an earlier order).
-        String verifiedPhone = userRepository.findById(userId).map(User::getVerifiedPhone).orElse(null);
+        String verifiedPhone = userRepository.findVerifiedPhone(userId).orElse(null);
         if (!errors.containsKey("shipPhone") && !address.getPhone().equals(verifiedPhone)) {
             errors.put("shipPhone", "Please verify this mobile number with the OTP before placing the order.");
         }
@@ -225,7 +263,11 @@ public class CartService {
         if (!errors.isEmpty()) {
             throw new ValidationException("Please correct the delivery and payment details.", errors);
         }
-        return placeOrder(userId, method, address);
+        OrderResponseDto _orderResponseDto = placeOrder(userId, method, address);
+        if (_orderResponseDto.isCashOnDelivery()) {
+            orderNotifier.notify(_orderResponseDto.getId(), OrderNotifierInterface.Event.COD_ORDER_PLACED, baseUrl);
+        }
+        return _orderResponseDto;
     }
 
     /**
@@ -276,10 +318,10 @@ public class CartService {
             order.setPaymentMethod(method);
             order.setPaymentStatus(PaymentStatus.PENDING); // COD: collected by the delivery partner
             order.setDeliveryAddress(address);
-            orderRepository.save(order);
+            OrderResponseDto _orderResponseDto = orderRepository.save(order);
             cart.getItems().clear();
             cart.touch();
-            return OrderResponseDto.fromEntity(order); // the customer is loaded here, inside the transaction
+            return _orderResponseDto;
         });
     }
 

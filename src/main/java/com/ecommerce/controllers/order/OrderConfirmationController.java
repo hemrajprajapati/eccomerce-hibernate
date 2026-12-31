@@ -9,15 +9,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import com.ecommerce.controllers.common.Responses;
-import com.ecommerce.controllers.payment.OnlinePayments;
 import com.ecommerce.dto.auth.UserResponseDto;
 import com.ecommerce.services.OrderService;
+import com.ecommerce.services.PaymentService;
+import com.ecommerce.services.serviceInterfaces.OrderServiceInterface;
+import com.ecommerce.services.serviceInterfaces.PaymentServiceInterface;
 
 /** /order-confirmation?id=N: shows a placed order to the user who placed it. */
 @WebServlet("/order-confirmation")
 public class OrderConfirmationController extends HttpServlet {
 
-    private final OrderService orderService = new OrderService();
+    private final OrderServiceInterface orderService = new OrderService();
+    private final PaymentServiceInterface paymentService = new PaymentService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -38,7 +41,7 @@ public class OrderConfirmationController extends HttpServlet {
             Responses.notFound(request, response); // also hides other people's orders
             return;
         }
-        if (OnlinePayments.reconcile(request, order.get())) {
+        if (paymentService.reconcile(order.get(), CartSupport.baseUrl(request))) {
             order = orderService.findForUser(id, _user.getId()); // now shows as paid
         }
         if (Responses.wantsJson(request)) {

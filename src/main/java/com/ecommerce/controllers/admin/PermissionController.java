@@ -15,8 +15,9 @@ import com.ecommerce.controllers.common.RequestReader;
 import com.ecommerce.controllers.common.Responses;
 import com.ecommerce.dto.auth.PermissionsRequestDto;
 import com.ecommerce.dto.auth.UserTypePermissionsResponseDto;
-import com.ecommerce.services.PermissionService;
 import com.ecommerce.models.auth.Permission;
+import com.ecommerce.services.PermissionService;
+import com.ecommerce.services.serviceInterfaces.PermissionServiceInterface;
 
 /**
  * Admin-only page (AdminFilter: MANAGE_STAFF) to choose which permissions each staff user type has.
@@ -26,7 +27,7 @@ import com.ecommerce.models.auth.Permission;
 public class PermissionController extends HttpServlet {
 
     private static final Logger LOG = Logger.getLogger(PermissionController.class.getName());
-    private final PermissionService permissionService = new PermissionService();
+    private final PermissionServiceInterface permissionService = new PermissionService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {

@@ -7,13 +7,14 @@ import jakarta.servlet.http.HttpSession;
 import com.ecommerce.dto.auth.UserResponseDto;
 import com.ecommerce.models.order.CartOwner;
 import com.ecommerce.services.CartService;
+import com.ecommerce.services.serviceInterfaces.CartServiceInterface;
 import com.ecommerce.util.CartCookie;
 
 /** Works out whose cart a request uses and keeps the header badge count ("cartCount") current. */
 public final class CartSupport {
 
     static final String COUNT_ATTR = "cartCount";
-    public static final CartService CART = new CartService();
+    public static final CartServiceInterface CART = new CartService();
 
     private CartSupport() {
     }

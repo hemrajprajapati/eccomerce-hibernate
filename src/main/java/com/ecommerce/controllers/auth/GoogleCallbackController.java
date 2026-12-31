@@ -11,8 +11,10 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.ecommerce.dto.auth.UserResponseDto;
 import com.ecommerce.models.auth.AuthProvider;
+import com.ecommerce.services.AccountDisabledException;
 import com.ecommerce.services.UserService;
 import com.ecommerce.services.ValidationException;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 import com.ecommerce.util.GoogleConfig;
 import com.ecommerce.util.OAuthException;
 
@@ -22,7 +24,7 @@ public class GoogleCallbackController extends HttpServlet {
 
     private static final Logger LOG = Logger.getLogger(GoogleCallbackController.class.getName());
 
-    private final UserService userService = new UserService();
+    private final UserServiceInterface userService = new UserService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -45,6 +47,8 @@ public class GoogleCallbackController extends HttpServlet {
         try {
             UserResponseDto _user = userService.loginWithSocial(GoogleConfig.fetchProfile(code, verifier, request));
             LoginController.signIn(request, response, _user);
+        } catch (AccountDisabledException _exception) {
+            LoginController.accountDisabled(request, response);
         } catch (ValidationException _exception) {
             OAuthSupport.fail(request, response, _exception.getMessage());
         } catch (OAuthException _exception) {

@@ -1,10 +1,6 @@
 package com.ecommerce.controllers.admin;
 
 import java.io.IOException;
-import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -13,45 +9,36 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import com.ecommerce.controllers.common.Responses;
-import com.ecommerce.dto.order.OrderResponseDto;
-import com.ecommerce.dto.order.OrderStatsResponseDto;
-import com.ecommerce.services.OrderService;
-import com.ecommerce.services.ProductService;
-import com.ecommerce.services.UserService;
+import com.ecommerce.dto.common.DashboardResponseDto;
 import com.ecommerce.models.payment.PaymentMethod;
-import com.ecommerce.models.auth.UserType;
+import com.ecommerce.services.DashboardService;
+import com.ecommerce.services.serviceInterfaces.DashboardServiceInterface;
 import com.ecommerce.util.ReportRange;
 
 @WebServlet("/admin")
 public class AdminDashboardController extends HttpServlet {
 
-    private final UserService userService = new UserService();
-    private final OrderService orderService = new OrderService();
-    private final ProductService productService = new ProductService();
+    private final DashboardServiceInterface dashboardService = new DashboardService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         // Filters: date range (default today) and payment method.
         ReportRange range = ReportRange.of(request, ReportRange.Preset.TODAY);
         PaymentMethod method = PaymentMethod.parse(request.getParameter("method"));
-        List<OrderResponseDto> orders = orderService.findForReport(range.getStart(), range.getEnd()).stream()
-                .filter(_orderResponseDto -> method == null || _orderResponseDto.getPaymentMethod() == method)
-                .toList();
-
-        Map<String, Object> dashboard = new LinkedHashMap<>();
-        dashboard.put("endUserCount", userService.countByUserType(UserType.END_USER));
-        dashboard.put("adminCount", userService.countByUserType(UserType.ADMIN));
-        dashboard.put("staffCount", userService.countStaff());
-        dashboard.put("newUsers7d", userService.countRegisteredSince(LocalDateTime.now().minusDays(7)));
-        dashboard.put("productCount", productService.count());
-        dashboard.put("stats", new OrderStatsResponseDto(orders));
-        dashboard.put("recentOrders", orders.stream().limit(8).toList());
-        dashboard.put("recentUsers", userService.findRecent(5));
+        DashboardResponseDto _dashboardResponseDto =
+                dashboardService.getDashboard(range.getStart(), range.getEnd(), method);
         if (Responses.wantsJson(request)) {
-            Responses.sendJson(response, HttpServletResponse.SC_OK, dashboard);
+            Responses.sendJson(response, HttpServletResponse.SC_OK, _dashboardResponseDto);
             return;
         }
-        dashboard.forEach(request::setAttribute);
+        request.setAttribute("endUserCount", _dashboardResponseDto.getEndUserCount());
+        request.setAttribute("adminCount", _dashboardResponseDto.getAdminCount());
+        request.setAttribute("staffCount", _dashboardResponseDto.getStaffCount());
+        request.setAttribute("newUsers7d", _dashboardResponseDto.getNewUsers7d());
+        request.setAttribute("productCount", _dashboardResponseDto.getProductCount());
+        request.setAttribute("stats", _dashboardResponseDto.getStats());
+        request.setAttribute("recentOrders", _dashboardResponseDto.getRecentOrders());
+        request.setAttribute("recentUsers", _dashboardResponseDto.getRecentUsers());
         request.setAttribute("range", range);
         request.setAttribute("method", method);
         request.setAttribute("methods", PaymentMethod.values());

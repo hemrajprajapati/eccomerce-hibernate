@@ -1,8 +1,11 @@
 package com.ecommerce.services;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.regex.Pattern;
 
 import org.mindrot.jbcrypt.BCrypt;
@@ -13,8 +16,11 @@ import com.ecommerce.dto.auth.OtpRequestDto;
 import com.ecommerce.dto.auth.PasswordResetRequestDto;
 import com.ecommerce.dto.auth.RegisterRequestDto;
 import com.ecommerce.dto.auth.StaffCreateRequestDto;
+import com.ecommerce.dto.auth.StaffPageResponseDto;
 import com.ecommerce.dto.auth.StaffUpdateRequestDto;
+import com.ecommerce.dto.auth.UserCredentialsDto;
 import com.ecommerce.dto.auth.UserReportRowResponseDto;
+import com.ecommerce.dto.auth.UserReportTotalsResponseDto;
 import com.ecommerce.dto.auth.UserResponseDto;
 import com.ecommerce.dto.auth.UserTypeChangeRequestDto;
 import com.ecommerce.models.auth.AuthProvider;
@@ -22,78 +28,115 @@ import com.ecommerce.models.auth.Permission;
 import com.ecommerce.models.auth.User;
 import com.ecommerce.models.auth.UserType;
 import com.ecommerce.models.order.DeliveryAddress;
-import com.ecommerce.repositories.UserRepositoryImpl;
-import com.ecommerce.repositories.interfaces.UserRepository;
+import com.ecommerce.repositories.UserRepository;
+import com.ecommerce.repositories.interfaces.UserRepositoryInterface;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 import com.ecommerce.util.OAuthProfile;
+import com.ecommerce.util.ParallelQueries;
 import com.ecommerce.util.Transactions;
 
-/**
- * Customer, staff and admin accounts. Takes request DTOs, checks them, and answers with UserResponseDto:
- * the User entity never leaves this class. Passwords are hashed here and never stored as typed.
- */
-public class UserService {
+/** {@link UserServiceInterface} using the repositories. */
+public class UserService implements UserServiceInterface {
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern PHONE = Pattern.compile("[6-9]\\d{9}");
     private static final String NOT_ALLOWED = "You are not allowed to make that change.";
 
-    private final UserRepository userRepository = new UserRepositoryImpl();
+    private static final int TIMEOUT_SECONDS = 3;
+
+    private final UserRepositoryInterface userRepository;
+    private final ExecutorService executor;
+
+    public UserService() {
+        this(new UserRepository(), ParallelQueries.executor());
+    }
+
+    public UserService(UserRepositoryInterface userRepository, ExecutorService executor) {
+        this.userRepository = userRepository;
+        this.executor = executor;
+    }
 
     // ---------------- finding ----------------
 
-    public Optional<UserResponseDto> findById(long id) {
-        return userRepository.findById(id).map(UserResponseDto::fromEntity);
+    @Override
+    public Optional<UserResponseDto> findActiveById(long id) {
+        return userRepository.findById(id).filter(UserResponseDto::isActive);
     }
 
-    public Optional<UserResponseDto> findByEmail(String email) {
-        return userRepository.findByEmail(email).map(UserResponseDto::fromEntity);
-    }
-
-    /** The mobile number this user proved they own, or null. */
+    @Override
     public String findVerifiedPhone(long userId) {
-        return userRepository.findById(userId).map(User::getVerifiedPhone).orElse(null);
+        return userRepository.findVerifiedPhone(userId).orElse(null);
     }
 
-    public List<UserResponseDto> findSalesManagers() {
-        return toResponseDtos(userRepository.findByUserType(UserType.SALES_MANAGER));
-    }
+    @Override
+    public StaffPageResponseDto findStaffPage(UserResponseDto _user) {
+        if (!_user.can(Permission.MANAGE_STAFF)) {
+            return new StaffPageResponseDto(userRepository.findBySupervisor(_user.getId()), List.of());
+        }
+        CompletableFuture<List<UserResponseDto>> staffFuture = CompletableFuture.supplyAsync(
+                userRepository::findStaff, executor);
+        CompletableFuture<List<UserResponseDto>> salesManagersFuture = CompletableFuture.supplyAsync(
+                () -> userRepository.findByUserType(UserType.SALES_MANAGER), executor);
 
-    public List<UserResponseDto> findStaff() {
-        return toResponseDtos(userRepository.findStaff());
-    }
+        ParallelQueries.awaitAll(TIMEOUT_SECONDS, staffFuture, salesManagersFuture);
 
-    /** Staff supervised by this user (a Sales Manager's team). */
-    public List<UserResponseDto> findTeam(long supervisorId) {
-        return toResponseDtos(userRepository.findBySupervisor(supervisorId));
+        return new StaffPageResponseDto(staffFuture.join(), salesManagersFuture.join());
     }
 
     // ---------------- reports ----------------
 
+    @Override
     public List<UserResponseDto> findRecent(int limit) {
-        return toResponseDtos(userRepository.findRecent(limit));
+        return userRepository.findRecent(limit);
     }
 
+    @Override
     public List<UserReportRowResponseDto> findForReport(String search, UserType userType, LocalDateTime from,
                                                         LocalDateTime to) {
-        return userRepository.findForReport(search, userType, from, to).stream()
-                .map(UserReportRowResponseDto::fromEntity).toList();
+        return userRepository.findForReport(search, userType, from, to);
     }
 
+    @Override
+    public UserReportTotalsResponseDto calculateReportTotals(List<UserReportRowResponseDto> rows) {
+        long adminCount = 0;
+        long staffCount = 0;
+        long endUserCount = 0;
+        long buyerCount = 0;
+        BigDecimal totalSpent = BigDecimal.ZERO;
+        for (UserReportRowResponseDto _userReportRow : rows) {
+            if (_userReportRow.getUserType() == UserType.ADMIN) {
+                adminCount++;
+            } else if (_userReportRow.getUserType().isStaff()) {
+                staffCount++;
+            } else {
+                endUserCount++;
+            }
+            if (_userReportRow.getOrderCount() > 0) {
+                buyerCount++;
+            }
+            totalSpent = totalSpent.add(_userReportRow.getTotalSpent());
+        }
+        return new UserReportTotalsResponseDto(adminCount, staffCount, endUserCount, buyerCount, totalSpent);
+    }
+
+    @Override
     public long countByUserType(UserType type) {
         return userRepository.countByUserType(type);
     }
 
+    @Override
     public long countStaff() {
         return userRepository.countStaff();
     }
 
+    @Override
     public long countRegisteredSince(LocalDateTime since) {
         return userRepository.countRegisteredSince(since);
     }
 
     // ---------------- signing up and in ----------------
 
-    /** Creates a customer account that signs in with email and password. */
+    @Override
     public UserResponseDto register(RegisterRequestDto _registerRequestDto) throws ValidationException {
         String email = _registerRequestDto.email();
         String password = _registerRequestDto.password();
@@ -116,39 +159,34 @@ public class UserService {
             throw new ValidationException("An account with this email already exists.");
         }
         User _user = new User(_registerRequestDto.fullName(), email, hash(password));
-        userRepository.save(_user);
-        return UserResponseDto.fromEntity(_user);
+        return userRepository.save(_user);
     }
 
-    /** The account with this email and password. The caller must still check that it is active. */
+    @Override
     public UserResponseDto login(LoginRequestDto _loginRequestDto) throws ValidationException {
         if (_loginRequestDto.email().isEmpty() || _loginRequestDto.password().isEmpty()) {
             throw new ValidationException("Email and password are required.");
         }
-        User _user = userRepository.findByEmail(_loginRequestDto.email()).orElse(null);
-        if (_user != null && !_user.hasPassword()) {
-            String via = _user.getAuthProvider().getLabel();
+        UserCredentialsDto _userCredentialsDto =
+                userRepository.findCredentialsByEmail(_loginRequestDto.email()).orElse(null);
+        if (_userCredentialsDto != null && !_userCredentialsDto.hasPassword()) {
+            String via = _userCredentialsDto.getAuthProvider().getLabel();
             throw new ValidationException("This account signs in with " + via
                     + ". Please use \"Continue with " + via + "\".");
         }
-        if (_user == null || !BCrypt.checkpw(_loginRequestDto.password(), _user.getPasswordHash())) {
+        if (_userCredentialsDto == null
+                || !BCrypt.checkpw(_loginRequestDto.password(), _userCredentialsDto.getPasswordHash())) {
             throw new ValidationException("Invalid email or password.");
         }
-        return UserResponseDto.fromEntity(_user);
+        return requireActive(_userCredentialsDto.getUser());
     }
 
-    /**
-     * Finds the local account for a Facebook or Google identity:
-     * 1. an account already linked to this provider ID;
-     * 2. otherwise an account with the same (verified) email, which gets linked;
-     * 3. otherwise a new END_USER account without a password.
-     * Admin and staff accounts are never linked by email alone.
-     */
+    @Override
     public UserResponseDto loginWithSocial(OAuthProfile profile) throws ValidationException {
         AuthProvider provider = profile.provider();
-        Optional<User> linked = userRepository.findBySocialId(provider, profile.id());
+        Optional<UserResponseDto> linked = userRepository.findBySocialId(provider, profile.id());
         if (linked.isPresent()) {
-            return UserResponseDto.fromEntity(linked.get());
+            return requireActive(linked.get());
         }
 
         if (profile.email() == null) {
@@ -161,19 +199,20 @@ public class UserService {
         }
         String email = profile.email().trim().toLowerCase();
 
-        Optional<User> byEmail = userRepository.findByEmail(email);
+        Optional<UserCredentialsDto> byEmail = userRepository.findCredentialsByEmail(email);
         if (byEmail.isPresent()) {
-            User existing = byEmail.get();
+            UserCredentialsDto _userCredentialsDto = byEmail.get();
+            UserResponseDto existing = _userCredentialsDto.getUser();
             if (existing.isBackOffice()) {
                 // Never let a social account take over an admin or staff account by email alone.
                 throw new ValidationException("Staff and administrator accounts must sign in with email and password.");
             }
-            if (existing.getSocialId(provider) != null) {
+            if (_userCredentialsDto.getSocialId(provider) != null) {
                 throw new ValidationException("This email is already linked to a different " + provider.getLabel()
                         + " account.");
             }
             userRepository.updateSocialId(existing.getId(), provider, profile.id());
-            return UserResponseDto.fromEntity(existing);
+            return requireActive(existing);
         }
 
         String name;
@@ -188,13 +227,12 @@ public class UserService {
         User _user = new User(name, email, null);
         _user.setAuthProvider(provider);
         _user.setSocialId(provider, profile.id());
-        userRepository.save(_user);
-        return UserResponseDto.fromEntity(_user);
+        return userRepository.save(_user);
     }
 
     // ---------------- password reset, verified phone ----------------
 
-    /** Step 1 of a password reset: returns the email if an account has it. */
+    @Override
     public String verifyResetEmail(ForgotPasswordRequestDto _forgotPasswordRequestDto) throws ValidationException {
         String email = _forgotPasswordRequestDto.email();
         if (email.isEmpty()) {
@@ -206,7 +244,7 @@ public class UserService {
         return email;
     }
 
-    /** Step 2 of a password reset. verifiedEmail must come from step 1, never from the client. */
+    @Override
     public void resetPassword(String verifiedEmail, PasswordResetRequestDto _passwordResetRequestDto)
             throws ValidationException {
         String password = _passwordResetRequestDto.password();
@@ -219,7 +257,7 @@ public class UserService {
         userRepository.updatePasswordHash(verifiedEmail, hash(password));
     }
 
-    /** The request's mobile number as 10 digits. */
+    @Override
     public String validPhone(OtpRequestDto _otpRequestDto) throws ValidationException {
         String phone = DeliveryAddress.normalize(_otpRequestDto.phone());
         if (!PHONE.matcher(phone).matches()) {
@@ -228,28 +266,45 @@ public class UserService {
         return phone;
     }
 
-    /** Remembers a mobile number the user proved they own (OTP), so later checkouts skip the OTP. */
+    @Override
     public void setVerifiedPhone(long userId, String phone) {
         userRepository.updateVerifiedPhone(userId, phone);
     }
 
     // ---------------- staff and admin accounts ----------------
 
-    /** Creates an account of any type without checking who asks: only for the admin created at startup. */
-    public UserResponseDto createBackOfficeUser(String fullName, String email, String password, UserType type) {
-        return createBackOfficeUser(fullName, email, password, type, null);
+    @Override
+    public AdminSetup ensureAdmin(String email, String password, String fullName) {
+        String normalizedEmail = email.trim().toLowerCase();
+        Optional<UserResponseDto> existing = userRepository.findByEmail(normalizedEmail);
+        if (existing.isPresent()) {
+            if (existing.get().isAdmin()) {
+                return AdminSetup.ALREADY_ADMIN;
+            }
+            updateUserType(existing.get().getId(), UserType.ADMIN);
+            return AdminSetup.PROMOTED;
+        }
+        if (password == null || password.length() < 6) {
+            return AdminSetup.PASSWORD_TOO_SHORT;
+        }
+        createBackOfficeUser(fullName, normalizedEmail, password, UserType.ADMIN, null);
+        return AdminSetup.CREATED;
     }
 
     private UserResponseDto createBackOfficeUser(String fullName, String email, String password, UserType type,
-                                                 User _supervisor) {
-        User _user = new User(fullName, email, hash(password));
-        _user.setUserType(type);
-        _user.setSupervisor(_supervisor);
-        userRepository.save(_user);
-        return UserResponseDto.fromEntity(_user);
+                                                 Long supervisorId) {
+        User _newUser = new User(fullName, email, hash(password));
+        _newUser.setUserType(type);
+        long userId = Transactions.run(() -> {
+            if (supervisorId != null) {
+                _newUser.setSupervisor(userRepository.getReference(supervisorId));
+            }
+            return userRepository.save(_newUser).getId();
+        });
+        return reload(userId); // with the supervisor's name
     }
 
-    /** Creates a staff account, if the acting user may create that type. */
+    @Override
     public UserResponseDto createStaff(StaffCreateRequestDto _staffCreateRequestDto, UserResponseDto _actingUser)
             throws ValidationException {
         String fullName = _staffCreateRequestDto.fullName();
@@ -281,64 +336,57 @@ public class UserService {
 
         // Supervisor: a Sales Manager always supervises the Employees they create;
         // an Admin may pick one for an Employee.
-        User _supervisor = null;
+        Long supervisorId = null;
         if (type == UserType.EMPLOYEE) {
             if (!_actingUser.isAdmin()) {
-                _supervisor = userRepository.findById(_actingUser.getId()).orElseThrow();
+                supervisorId = _actingUser.getId();
             } else if (_staffCreateRequestDto.supervisorId() != null) {
-                _supervisor = findSalesManager(_staffCreateRequestDto.supervisorId()).orElseThrow(
-                        () -> new ValidationException("Please choose a valid Sales Manager as supervisor."));
+                supervisorId = findSalesManager(_staffCreateRequestDto.supervisorId()).orElseThrow(
+                        () -> new ValidationException("Please choose a valid Sales Manager as supervisor.")).getId();
             }
         }
-        return createBackOfficeUser(fullName, email, password, type, _supervisor);
+        return createBackOfficeUser(fullName, email, password, type, supervisorId);
     }
 
-    /** Admin only: switch between staff types. Leaving EMPLOYEE clears the supervisor. */
+    @Override
     public UserResponseDto changeStaffType(StaffUpdateRequestDto _staffUpdateRequestDto, UserResponseDto _actingUser)
             throws ValidationException {
-        User _staffMember = editableStaff(_staffUpdateRequestDto, _actingUser);
+        UserResponseDto _staffMember = editableStaff(_staffUpdateRequestDto, _actingUser);
         UserType type = _staffUpdateRequestDto.userType();
         if (type == null || !type.isStaff() || !_actingUser.can(Permission.MANAGE_STAFF)) {
             throw new ValidationException(NOT_ALLOWED);
         }
         updateUserType(_staffMember.getId(), type);
-        _staffMember.setUserType(type);
-        if (type != UserType.EMPLOYEE) {
-            _staffMember.setSupervisor(null);
-        }
-        return UserResponseDto.fromEntity(_staffMember);
+        return reload(_staffMember.getId());
     }
 
-    /** Admin only: assign or clear an Employee's supervisor (must be a Sales Manager). */
+    @Override
     public UserResponseDto changeSupervisor(StaffUpdateRequestDto _staffUpdateRequestDto, UserResponseDto _actingUser)
             throws ValidationException {
-        User _staffMember = editableStaff(_staffUpdateRequestDto, _actingUser);
+        UserResponseDto _staffMember = editableStaff(_staffUpdateRequestDto, _actingUser);
         if (!_actingUser.can(Permission.MANAGE_STAFF) || _staffMember.getUserType() != UserType.EMPLOYEE) {
             throw new ValidationException(NOT_ALLOWED);
         }
         Long supervisorId = _staffUpdateRequestDto.supervisorId();
-        User _supervisor = null;
-        if (supervisorId != null) {
-            _supervisor = findSalesManager(supervisorId).orElseThrow(() -> new ValidationException(NOT_ALLOWED));
+        if (supervisorId != null && findSalesManager(supervisorId).isEmpty()) {
+            throw new ValidationException(NOT_ALLOWED);
         }
         userRepository.updateSupervisor(_staffMember.getId(), supervisorId);
-        _staffMember.setSupervisor(_supervisor);
-        return UserResponseDto.fromEntity(_staffMember);
+        return reload(_staffMember.getId());
     }
 
-    /** Deactivates or reactivates a staff member. */
+    @Override
     public UserResponseDto changeActive(StaffUpdateRequestDto _staffUpdateRequestDto, UserResponseDto _actingUser)
             throws ValidationException {
-        User _staffMember = editableStaff(_staffUpdateRequestDto, _actingUser);
+        UserResponseDto _staffMember = editableStaff(_staffUpdateRequestDto, _actingUser);
         if (_staffUpdateRequestDto.active() == null) {
             throw new ValidationException("Say whether the account should be active.");
         }
         userRepository.updateActive(_staffMember.getId(), _staffUpdateRequestDto.active());
-        _staffMember.setActive(_staffUpdateRequestDto.active());
-        return UserResponseDto.fromEntity(_staffMember);
+        return reload(_staffMember.getId());
     }
 
-    /** Admin only (AdminFilter): changes any user's type, but never the acting user's own. */
+    @Override
     public void changeUserType(UserTypeChangeRequestDto _userTypeChangeRequestDto, UserResponseDto _actingUser)
             throws ValidationException {
         if (_userTypeChangeRequestDto.userId() == null || _userTypeChangeRequestDto.newUserType() == null) {
@@ -348,11 +396,6 @@ public class UserService {
             throw new ValidationException("You cannot change your own user type.");
         }
         updateUserType(_userTypeChangeRequestDto.userId(), _userTypeChangeRequestDto.newUserType());
-    }
-
-    /** Makes an existing account an admin, without checking who asks: only for the admin set up at startup. */
-    public void promoteToAdmin(long userId) {
-        updateUserType(userId, UserType.ADMIN);
     }
 
     // ---------------- helpers ----------------
@@ -372,14 +415,14 @@ public class UserService {
      * The staff member named by userId, if the acting user may manage them:
      * Admin: any staff account. Sales Manager: only Employees they supervise. Never yourself.
      */
-    private User editableStaff(StaffUpdateRequestDto _staffUpdateRequestDto, UserResponseDto _actingUser)
+    private UserResponseDto editableStaff(StaffUpdateRequestDto _staffUpdateRequestDto, UserResponseDto _actingUser)
             throws ValidationException {
         Long userId = _staffUpdateRequestDto.userId();
         if (userId == null || userId.equals(_actingUser.getId())) {
             throw new ValidationException(NOT_ALLOWED);
         }
-        User _staffMember = userRepository.findById(userId).orElse(null);
-        if (_staffMember == null || !_staffMember.isStaff()) {
+        UserResponseDto _staffMember = userRepository.findById(userId).orElse(null);
+        if (_staffMember == null || !_staffMember.getUserType().isStaff()) {
             throw new ValidationException(NOT_ALLOWED);
         }
         boolean ownEmployee = _staffMember.getUserType() == UserType.EMPLOYEE
@@ -391,12 +434,20 @@ public class UserService {
     }
 
     /** The user with this ID, only if they are a Sales Manager (the only type that can supervise). */
-    private Optional<User> findSalesManager(long id) {
+    private Optional<UserResponseDto> findSalesManager(long id) {
         return userRepository.findById(id).filter(_user -> _user.getUserType() == UserType.SALES_MANAGER);
     }
 
-    private static List<UserResponseDto> toResponseDtos(List<User> users) {
-        return users.stream().map(UserResponseDto::fromEntity).toList();
+    private static UserResponseDto requireActive(UserResponseDto _user) throws AccountDisabledException {
+        if (!_user.isActive()) {
+            throw new AccountDisabledException();
+        }
+        return _user;
+    }
+
+    /** The user as stored now, after a change. */
+    private UserResponseDto reload(long userId) {
+        return userRepository.findById(userId).orElseThrow();
     }
 
     private static String hash(String password) {

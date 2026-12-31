@@ -24,12 +24,13 @@ CREATE DATABASE ecommerce_db;
 (or run `psql -U postgres -f schema.sql`). Tables are created by Hibernate on first start.
 
 ## 2. Set your database credentials
-Copy `sample.env` to `.env` (git-ignored) and set at least `DB_PASSWORD`; the file lists every setting.
+Copy `sample.env` to `.env` (git-ignored) and set at least `DB_PASSWORD` (`DB_HOST`, `DB_PORT` and `DB_NAME` are already filled in); the file lists every setting.
 Or pass them as environment variables:
 ```bash
+export DB_HOST=localhost DB_PORT=5432 DB_NAME=ecommerce_db
 export DB_USER=postgres
 export DB_PASSWORD=yourpassword
-# optional: export DB_URL=jdbc:postgresql://localhost:5432/ecommerce_db
+# or, instead of DB_HOST, DB_PORT and DB_NAME: export DB_URL=jdbc:postgresql://localhost:5432/ecommerce_db
 ```
 
 ## 3. User types, staff and the admin account
@@ -92,7 +93,7 @@ mvn jetty:run -Djetty.port=8082   # use another port if 8081 is taken (8080 is u
 ## Pages
 | URL | Description |
 |---|---|
-| `/` | Home: navbar, hero banner, product grid (sample products are added on first start) |
+| `/` | Home: navbar, hero banner, product grid |
 | `/register` | Sign up (BCrypt-hashed passwords, duplicate-email check) |
 | `/login` | Log in (user stored in `HttpSession`) |
 | `/forgot-password` | Verify a registered email, then set a new password |
@@ -177,22 +178,28 @@ Razorpay test mode: card `4111 1111 1111 1111` (any future expiry / CVV), or UPI
 ```
 src/main/java/com/ecommerce/
   models/      JPA entities and enums
-    auth/      User, UserType, AuthProvider, Permission, PermissionMatrix, UserTypePermission, UserReportRow
+    auth/      User, UserType, AuthProvider, Permission, PermissionMatrix, UserTypePermission
     product/   Product, PricingSettings
     order/     Cart, CartItem, CustomerOrder, OrderItem, OrderStatus, DeliveryAddress, CartOwner
     payment/   PaymentMethod, PaymentStatus
     common/    BaseEntity (created_at, updated_at)
-  dto/         What controllers receive (*RequestDto) and send (*ResponseDto); entities never reach a controller
+  dto/         What controllers receive (*RequestDto) and send (*ResponseDto); entities never reach a controller.
+               DAOs build the response DTOs; UserCredentialsDto (password hash) stays inside UserService
     auth/ product/ order/ payment/ common/
-  util/        HibernateUtil (singleton SessionFactory), Transactions, CsvUtil, DateParams, OAuthSettings, GoogleConfig, FacebookConfig, OAuthProfile, PricingConfig, CartCookie,
+  util/        HibernateUtil (singleton SessionFactory), Transactions, ParallelQueries, CsvUtil, DateParams, OAuthSettings, GoogleConfig, FacebookConfig, OAuthProfile, PricingConfig, CartCookie,
                RazorpayClient, MailService, SmsService, ReportRange
-  services/    ProductService, UserService, OrderService (status changes, payments), PermissionService, PricingService,
-               CartService (cart + order placement), CartSummary, CartException, ValidationException,
-               PhoneOtp (checkout OTP), OrderNotifier (receipt / admin emails), OrderView (report filters)
+  services/    All business rules. One interface per service in serviceInterfaces/, each with its class in services/:
+               UserServiceInterface -> UserService and so on
+    serviceInterfaces/  one <name>Interface each for UserService, ProductService, OrderService (status changes, report filters), PricingService,
+               PermissionService, DashboardService, CartService (cart + order placement), PaymentService (Razorpay payments),
+               OtpService (checkout OTP), OrderNotifier (receipt / admin emails)
+               Helpers in services/: CartSummary, OrderView (report filters), PhoneOtp, CartException, ValidationException,
+               AccountDisabledException
   repositories/ ProductRepository, UserRepository, OrderRepository, CartRepository, PermissionRepository, PricingRepository
-                (in interfaces/), each with its class in repositories/: ProductRepositoryImpl and so on
-  dao/         ProductDao, UserDao, OrderDao, CartDao, PermissionDao, PricingDao (in interfaces/), each with its class
-                in dao/: ProductDaoImpl and so on (Hibernate queries only); database failures become a DataAccessException
+                (each implements its
+                interface in interfaces/: ProductRepositoryInterface and so on)
+  dao/         ProductDao, UserDao, OrderDao, CartDao, PermissionDao, PricingDao (each implements its interface in
+                interfaces/: ProductDaoInterface and so on; Hibernate queries only); database failures become a DataAccessException
   controllers/
     auth/      Login, logout, register, forgot password, Google / Facebook login, OTP
     home/      Home (product list), About
@@ -206,14 +213,22 @@ src/main/webapp/WEB-INF/views/   JSPs (common/ shared header & footer, admin/ da
 
 Each layer calls only the next one: controller -> service -> repository -> DAO, for example
 `HomeController -> ProductService -> ProductRepository -> ProductDao`. Business rules and transactions
-(`Transactions.run`) belong in services, Hibernate queries in DAOs.
+(`Transactions.run`) belong in services, Hibernate queries in DAOs. Controllers only read the request, call a service
+and choose the page or JSON to send.
+
+Services get their repositories (and other services) through the constructor; the constructor without arguments
+fills in the real ones. A service that needs several independent queries runs them in parallel with
+`CompletableFuture` on `ParallelQueries.executor()`: the dashboard, the staff page, the checkout page and the order
+emails. Never do that inside `Transactions.run`: a transaction belongs to one thread.
 
 ## Request / response DTOs and JSON
 - `RequestReader.read(request, XRequestDto.class)` fills a DTO from a JSON body (`Content-Type: application/json`)
   or from form fields. Only the DTO's own fields are read, so anything else a client sends (an ID, `userType` on
   sign-up, a price) is ignored.
-- Services take request DTOs, check them (`ValidationException`), work with entities and return response DTOs made
-  with `fromEntity`. The user in the session (`user`) is a `UserResponseDto` too.
+- DAO reads return response DTOs (made with `fromEntity` while the session is open), and repositories and services
+  pass them on. A DAO returns an entity only when the caller will change or link it: the `...ForUpdate` methods, the
+  cart being edited, `ProductDao.findById`, `UserDao.getReference`, and the pricing and permission rows.
+- Services take request DTOs, check them (`ValidationException`) and return response DTOs. The user in the session (`user`) is a `UserResponseDto` too.
 - A client sending `Accept: application/json` gets JSON from the same URLs that show pages to a browser. Errors are
   `{"ok": false, "message": "...", "errors": {field: problem}}` with a 4xx/5xx status.
 - JSON POSTs need the CSRF token in the `X-CSRF-Token` header. Any JSON GET returns it in a header of that name.

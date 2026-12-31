@@ -2,12 +2,15 @@ package com.ecommerce.dto.auth;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Objects;
 
-import com.ecommerce.models.auth.UserReportRow;
 import com.ecommerce.models.auth.UserType;
 
 /** One row of the user report: a user plus their order totals. */
 public final class UserReportRowResponseDto {
+
+    private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
     private final Long id;
     private final String fullName;
@@ -18,19 +21,21 @@ public final class UserReportRowResponseDto {
     private final long orderCount;
     private final BigDecimal totalSpent;
 
-    private UserReportRowResponseDto(UserReportRow _userReportRow) {
-        this.id = _userReportRow.getId();
-        this.fullName = _userReportRow.getFullName();
-        this.email = _userReportRow.getEmail();
-        this.userType = _userReportRow.getUserType();
-        this.createdAt = _userReportRow.getCreatedAt();
-        this.createdAtFormatted = _userReportRow.getCreatedAtFormatted();
-        this.orderCount = _userReportRow.getOrderCount();
-        this.totalSpent = _userReportRow.getTotalSpent();
-    }
-
-    public static UserReportRowResponseDto fromEntity(UserReportRow _userReportRow) {
-        return new UserReportRowResponseDto(_userReportRow);
+    /** Called by the report query in UserDao; the totals are null for a user without orders. */
+    public UserReportRowResponseDto(Long id, String fullName, String email, UserType userType, LocalDateTime createdAt,
+                                    Long orderCount, BigDecimal totalSpent) {
+        this.id = id;
+        this.fullName = fullName;
+        this.email = email;
+        this.userType = userType;
+        this.createdAt = createdAt;
+        if (createdAt == null) {
+            this.createdAtFormatted = "";
+        } else {
+            this.createdAtFormatted = createdAt.format(DISPLAY);
+        }
+        this.orderCount = Objects.requireNonNullElse(orderCount, 0L);
+        this.totalSpent = Objects.requireNonNullElse(totalSpent, BigDecimal.ZERO);
     }
 
     public Long getId() { return id; }

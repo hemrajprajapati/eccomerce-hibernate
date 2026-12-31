@@ -8,23 +8,32 @@ import java.util.Optional;
 import com.ecommerce.dto.product.PricingRequestDto;
 import com.ecommerce.dto.product.PricingResponseDto;
 import com.ecommerce.models.product.PricingSettings;
-import com.ecommerce.repositories.PricingRepositoryImpl;
-import com.ecommerce.repositories.interfaces.PricingRepository;
+import com.ecommerce.repositories.PricingRepository;
+import com.ecommerce.repositories.interfaces.PricingRepositoryInterface;
+import com.ecommerce.services.serviceInterfaces.PricingServiceInterface;
 import com.ecommerce.util.PricingConfig;
 
-/** The store's pricing rules. Keeps {@link PricingConfig} (the in-memory copy) in step with the database. */
-public class PricingService {
+/** {@link PricingServiceInterface} using the repositories. */
+public class PricingService implements PricingServiceInterface {
 
     private static final String MAX_AMOUNT = "99999999.99"; // fits numeric(10,2)
 
-    private final PricingRepository pricingRepository = new PricingRepositoryImpl();
+    private final PricingRepositoryInterface pricingRepository;
 
-    /** The settings in force now. */
+    public PricingService() {
+        this(new PricingRepository());
+    }
+
+    public PricingService(PricingRepositoryInterface pricingRepository) {
+        this.pricingRepository = pricingRepository;
+    }
+
+    @Override
     public PricingResponseDto current() {
         return PricingResponseDto.fromEntity(PricingConfig.current());
     }
 
-    /** Loads the stored settings into PricingConfig; saves the defaults first if there are none. */
+    @Override
     public void loadOrSeed() {
         Optional<PricingSettings> storedSettings = pricingRepository.find();
 
@@ -35,7 +44,7 @@ public class PricingService {
         }
     }
 
-    /** Checks and saves the settings, then applies them. */
+    @Override
     public PricingResponseDto save(PricingRequestDto _pricingRequestDto) throws ValidationException {
         PricingConfig.replace(pricingRepository.save(toEntity(_pricingRequestDto)));
         return current();

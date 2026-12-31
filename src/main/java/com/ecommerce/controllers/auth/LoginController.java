@@ -17,8 +17,10 @@ import com.ecommerce.controllers.common.Responses;
 import com.ecommerce.controllers.order.CartSupport;
 import com.ecommerce.dto.auth.LoginRequestDto;
 import com.ecommerce.dto.auth.UserResponseDto;
+import com.ecommerce.services.AccountDisabledException;
 import com.ecommerce.services.UserService;
 import com.ecommerce.services.ValidationException;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 
 @WebServlet("/login")
 public class LoginController extends HttpServlet {
@@ -29,7 +31,7 @@ public class LoginController extends HttpServlet {
     private static final Logger LOG = Logger.getLogger(LoginController.class.getName());
     private static final String VIEW = "/WEB-INF/views/login.jsp";
 
-    private final UserService userService = new UserService();
+    private final UserServiceInterface userService = new UserService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -41,6 +43,9 @@ public class LoginController extends HttpServlet {
         LoginRequestDto _loginRequestDto = RequestReader.read(request, LoginRequestDto.class);
         try {
             signIn(request, response, userService.login(_loginRequestDto));
+            return;
+        } catch (AccountDisabledException _exception) {
+            accountDisabled(request, response);
             return;
         } catch (ValidationException _exception) {
             if (Responses.wantsJson(request)) {
@@ -59,14 +64,14 @@ public class LoginController extends HttpServlet {
         request.getRequestDispatcher(VIEW).forward(request, response);
     }
 
+    /** Tells the user that their account was deactivated. */
+    static void accountDisabled(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Responses.failed(request, response, HttpServletResponse.SC_FORBIDDEN, AccountDisabledException.MESSAGE, "/login");
+    }
+
     /** Puts the user in the session (as a DTO, never the entity) and redirects; JSON clients get the user. */
     static void signIn(HttpServletRequest request, HttpServletResponse response, UserResponseDto _user) throws IOException {
         HttpSession session = request.getSession();
-        if (!_user.isActive()) {
-            Responses.failed(request, response, HttpServletResponse.SC_FORBIDDEN,
-                    "Your account has been deactivated. Please contact an administrator.", "/login");
-            return;
-        }
         request.changeSessionId(); // prevent session fixation
         session.setAttribute("user", _user);
 

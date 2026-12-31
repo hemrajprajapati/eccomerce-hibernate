@@ -1,18 +1,9 @@
 package com.ecommerce.dto.order;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
-import java.util.function.Predicate;
 
-import com.ecommerce.services.OrderView;
-import com.ecommerce.models.order.OrderStatus;
-import com.ecommerce.models.payment.PaymentMethod;
-import com.ecommerce.models.payment.PaymentStatus;
-
-/** Totals over a list of orders, for report and dashboard cards. Cancelled orders never count as revenue. */
+/** Totals over a list of orders, for report and dashboard cards, calculated by OrderService. */
 public class OrderStatsResponseDto {
 
     private final int count;
@@ -26,42 +17,30 @@ public class OrderStatsResponseDto {
     private final long codPendingCount;
     private final BigDecimal codPendingTotal;
     private final long onlinePendingCount;
-    private final Map<OrderStatus, Long> statusCounts = new EnumMap<>(OrderStatus.class);
-    private final Map<OrderView, Long> viewCounts = new EnumMap<>(OrderView.class);
+    private final Map<String, Long> statusCounts;
+    private final Map<String, Long> viewCounts;
 
-    public OrderStatsResponseDto(List<OrderResponseDto> orders) {
-        Predicate<OrderResponseDto> live = _orderResponseDto -> _orderResponseDto.getStatus() != OrderStatus.CANCELLED;
-        Predicate<OrderResponseDto> paid = _orderResponseDto -> _orderResponseDto.getPaymentStatus() == PaymentStatus.PAID;
-        Predicate<OrderResponseDto> cod = _orderResponseDto -> _orderResponseDto.getPaymentMethod() == PaymentMethod.COD;
-        Predicate<OrderResponseDto> pendingLive = _orderResponseDto -> live.test(_orderResponseDto) && !paid.test(_orderResponseDto);
-
-        count = orders.size();
-        revenue = sum(orders, live);
-        long billable = orders.stream().filter(live).count();
-        if (billable == 0) {
-            avgOrder = BigDecimal.ZERO;
-        } else {
-            avgOrder = revenue.divide(BigDecimal.valueOf(billable), 2, RoundingMode.HALF_UP);
-        }
-        itemsSold = orders.stream().filter(live).mapToInt(OrderResponseDto::getItemCount).sum();
-        paidCount = orders.stream().filter(paid).count();
-        paidTotal = sum(orders, paid);
-        onlinePaidTotal = sum(orders, paid.and(cod.negate()));
-        codPaidTotal = sum(orders, paid.and(cod));
-        codPendingCount = orders.stream().filter(pendingLive.and(cod)).count();
-        codPendingTotal = sum(orders, pendingLive.and(cod));
-        onlinePendingCount = orders.stream().filter(pendingLive.and(cod.negate())).count();
-        for (OrderStatus _orderStatus : OrderStatus.values()) {
-            statusCounts.put(_orderStatus, 0L);
-        }
-        orders.forEach(_orderResponseDto -> statusCounts.merge(_orderResponseDto.getStatus(), 1L, Long::sum));
-        for (OrderView _orderView : OrderView.values()) {
-            viewCounts.put(_orderView, orders.stream().filter(_orderView::matches).count());
-        }
-    }
-
-    private static BigDecimal sum(List<OrderResponseDto> orders, Predicate<OrderResponseDto> which) {
-        return orders.stream().filter(which).map(OrderResponseDto::getTotalAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+    /**
+     * @param statusCounts orders per status name ("PENDING", ...)
+     * @param viewCounts   orders per report view key ("all", "paid", ...)
+     */
+    public OrderStatsResponseDto(int count, BigDecimal revenue, BigDecimal avgOrder, int itemsSold, long paidCount,
+                                 BigDecimal paidTotal, BigDecimal onlinePaidTotal, BigDecimal codPaidTotal,
+                                 long codPendingCount, BigDecimal codPendingTotal, long onlinePendingCount,
+                                 Map<String, Long> statusCounts, Map<String, Long> viewCounts) {
+        this.count = count;
+        this.revenue = revenue;
+        this.avgOrder = avgOrder;
+        this.itemsSold = itemsSold;
+        this.paidCount = paidCount;
+        this.paidTotal = paidTotal;
+        this.onlinePaidTotal = onlinePaidTotal;
+        this.codPaidTotal = codPaidTotal;
+        this.codPendingCount = codPendingCount;
+        this.codPendingTotal = codPendingTotal;
+        this.onlinePendingCount = onlinePendingCount;
+        this.statusCounts = statusCounts;
+        this.viewCounts = viewCounts;
     }
 
     public int getCount() { return count; }
@@ -76,15 +55,7 @@ public class OrderStatsResponseDto {
     public BigDecimal getCodPendingTotal() { return codPendingTotal; }
     public long getOnlinePendingCount() { return onlinePendingCount; }
     /** Keyed by status name ("PENDING", ...) so JSPs can use statusCounts['PENDING']. */
-    public Map<String, Long> getStatusCounts() {
-        Map<String, Long> _countsByStatus = new java.util.LinkedHashMap<>();
-        statusCounts.forEach((_orderStatus, _count) -> _countsByStatus.put(_orderStatus.name(), _count));
-        return _countsByStatus;
-    }
+    public Map<String, Long> getStatusCounts() { return statusCounts; }
     /** Keyed by view key ("all", "paid", ...) for easy JSP lookup. */
-    public Map<String, Long> getViewCounts() {
-        Map<String, Long> _countsByView = new java.util.LinkedHashMap<>();
-        viewCounts.forEach((_orderView, _count) -> _countsByView.put(_orderView.getKey(), _count));
-        return _countsByView;
-    }
+    public Map<String, Long> getViewCounts() { return viewCounts; }
 }

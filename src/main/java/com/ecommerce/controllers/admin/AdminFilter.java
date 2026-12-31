@@ -12,8 +12,10 @@ import jakarta.servlet.http.HttpSession;
 
 import com.ecommerce.controllers.common.Responses;
 import com.ecommerce.dto.auth.UserResponseDto;
-import com.ecommerce.services.UserService;
 import com.ecommerce.models.auth.Permission;
+import com.ecommerce.services.AccountDisabledException;
+import com.ecommerce.services.UserService;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 
 /**
  * Guards the back office (/admin and below). Admins may do everything; staff
@@ -24,7 +26,7 @@ import com.ecommerce.models.auth.Permission;
 @WebFilter("/admin/*")
 public class AdminFilter extends HttpFilter {
 
-    private final UserService userService = new UserService();
+    private final UserServiceInterface userService = new UserService();
 
     @Override
     protected void doFilter(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -41,11 +43,11 @@ public class AdminFilter extends HttpFilter {
             return;
         }
 
-        UserResponseDto _user = userService.findById(sessionUser.getId()).orElse(null);
-        if (_user == null || !_user.isActive()) {
+        UserResponseDto _user = userService.findActiveById(sessionUser.getId()).orElse(null);
+        if (_user == null) {
             session.invalidate();
             Responses.failed(request, response, HttpServletResponse.SC_FORBIDDEN,
-                    "Your account has been deactivated. Please contact an administrator.", "/login");
+                    AccountDisabledException.MESSAGE, "/login");
             return;
         }
         session.setAttribute("user", _user); // keep the session copy current

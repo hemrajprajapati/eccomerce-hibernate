@@ -17,6 +17,7 @@ import com.ecommerce.dto.auth.PasswordResetRequestDto;
 import com.ecommerce.dto.common.MessageResponseDto;
 import com.ecommerce.services.UserService;
 import com.ecommerce.services.ValidationException;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 
 /**
  * Two-step reset: (1) verify the email is registered, (2) set a new password.
@@ -31,7 +32,7 @@ public class ForgotPasswordController extends HttpServlet {
     private static final String VIEW = "/WEB-INF/views/forgot-password.jsp";
     private static final String RESET_EMAIL = "resetEmail";
 
-    private final UserService userService = new UserService();
+    private final UserServiceInterface userService = new UserService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {

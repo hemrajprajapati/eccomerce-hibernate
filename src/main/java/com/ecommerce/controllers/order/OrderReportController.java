@@ -19,11 +19,11 @@ import com.ecommerce.controllers.common.Responses;
 import com.ecommerce.dto.order.OrderResponseDto;
 import com.ecommerce.dto.order.OrderStatsResponseDto;
 import com.ecommerce.dto.order.OrderStatusRequestDto;
-import com.ecommerce.services.OrderService;
 import com.ecommerce.models.order.OrderStatus;
-import com.ecommerce.services.OrderNotifier;
+import com.ecommerce.services.OrderService;
 import com.ecommerce.services.OrderView;
 import com.ecommerce.services.ValidationException;
+import com.ecommerce.services.serviceInterfaces.OrderServiceInterface;
 import com.ecommerce.util.CsvUtil;
 import com.ecommerce.util.ReportRange;
 
@@ -35,8 +35,7 @@ import com.ecommerce.util.ReportRange;
 public class OrderReportController extends HttpServlet {
 
     private static final Logger LOG = Logger.getLogger(OrderReportController.class.getName());
-    private final OrderService orderService = new OrderService();
-    private final OrderNotifier notifier = new OrderNotifier();
+    private final OrderServiceInterface orderService = new OrderService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -45,17 +44,14 @@ public class OrderReportController extends HttpServlet {
         OrderStatus status = parseStatus(request.getParameter("status"));
 
         List<OrderResponseDto> inRange = orderService.findForReport(range.getStart(), range.getEnd());
-        List<OrderResponseDto> orders = inRange.stream()
-                .filter(view::matches)
-                .filter(_orderResponseDto -> status == null || _orderResponseDto.getStatus() == status)
-                .toList();
+        List<OrderResponseDto> orders = orderService.filterByView(inRange, view, status);
 
         if ("csv".equals(request.getParameter("format"))) {
             writeCsv(response, orders);
             return;
         }
-        OrderStatsResponseDto _orderStatsResponseDto = new OrderStatsResponseDto(orders);
-        Map<String, Long> viewCounts = new OrderStatsResponseDto(inRange).getViewCounts(); // counts for the view tabs
+        OrderStatsResponseDto _orderStatsResponseDto = orderService.calculateStats(orders);
+        Map<String, Long> viewCounts = orderService.calculateStats(inRange).getViewCounts(); // counts for the view tabs
         if (Responses.wantsJson(request)) {
             Responses.sendJson(response, HttpServletResponse.SC_OK,
                     Map.of("orders", orders, "stats", _orderStatsResponseDto, "viewCounts", viewCounts));
@@ -82,7 +78,8 @@ public class OrderReportController extends HttpServlet {
             target += "?" + back;
         }
         try {
-            OrderService.StatusChange change = orderService.updateStatus(_orderStatusRequestDto);
+            OrderServiceInterface.StatusChange change = orderService.updateStatus(_orderStatusRequestDto,
+                    CartSupport.baseUrl(request));
             if (change.error() != null) {
                 Responses.failed(request, response, HttpServletResponse.SC_CONFLICT, change.error(), target);
                 return;
@@ -94,7 +91,6 @@ public class OrderReportController extends HttpServlet {
             }
             if (change.codPaymentCollected()) {
                 _message.append(" Cash on Delivery payment recorded as received; the customer has been emailed a receipt.");
-                notifier.notify(id, OrderNotifier.Event.COD_PAYMENT_COLLECTED, CartSupport.baseUrl(request));
             }
             if (change.refundNeeded()) {
                 _message.append(" This order was already paid: refund the customer (online: from the Razorpay dashboard).");

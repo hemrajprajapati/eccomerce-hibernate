@@ -1,9 +1,7 @@
 package com.ecommerce.controllers.order;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -18,18 +16,19 @@ import com.ecommerce.controllers.auth.LoginController;
 import com.ecommerce.controllers.common.RequestReader;
 import com.ecommerce.controllers.common.Responses;
 import com.ecommerce.dto.auth.UserResponseDto;
-import com.ecommerce.dto.order.CartLineResponseDto;
 import com.ecommerce.dto.order.CartResponseDto;
+import com.ecommerce.dto.order.CheckoutDetailsResponseDto;
 import com.ecommerce.dto.order.CheckoutRequestDto;
 import com.ecommerce.dto.order.DeliveryAddressResponseDto;
 import com.ecommerce.dto.order.OrderResponseDto;
 import com.ecommerce.models.order.CartOwner;
 import com.ecommerce.models.payment.PaymentMethod;
 import com.ecommerce.services.CartException;
-import com.ecommerce.services.OrderNotifier;
 import com.ecommerce.services.OrderService;
 import com.ecommerce.services.UserService;
 import com.ecommerce.services.ValidationException;
+import com.ecommerce.services.serviceInterfaces.OrderServiceInterface;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 import com.ecommerce.util.RazorpayClient;
 import com.ecommerce.util.SmsService;
 
@@ -47,9 +46,8 @@ import com.ecommerce.util.SmsService;
 public class CheckoutSummaryController extends HttpServlet {
 
     private static final Logger LOG = Logger.getLogger(CheckoutSummaryController.class.getName());
-    private final OrderService orderService = new OrderService();
-    private final UserService userService = new UserService();
-    private final OrderNotifier notifier = new OrderNotifier();
+    private final OrderServiceInterface orderService = new OrderService();
+    private final UserServiceInterface userService = new UserService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -59,17 +57,18 @@ public class CheckoutSummaryController extends HttpServlet {
         }
 
         CartResponseDto _cartResponseDto = CartSupport.CART.getCart(CartOwner.user(_user.getId()));
-        String problem = cartProblem(_cartResponseDto);
+        String problem = CartSupport.CART.findCheckoutProblem(_cartResponseDto);
         if (problem != null) {
             Responses.failed(request, response, HttpServletResponse.SC_CONFLICT, problem, "/cart");
             return;
         }
-        DeliveryAddressResponseDto _deliveryAddressResponseDto = orderService.findCheckoutAddress(_user);
+        CheckoutDetailsResponseDto _checkoutDetailsResponseDto = orderService.findCheckoutDetails(_user);
+        DeliveryAddressResponseDto _deliveryAddressResponseDto = _checkoutDetailsResponseDto.getDeliveryAddress();
         if (Responses.wantsJson(request)) {
             Map<String, Object> checkout = new LinkedHashMap<>();
             checkout.put("cart", _cartResponseDto);
             checkout.put("deliveryAddress", _deliveryAddressResponseDto);
-            checkout.put("verifiedPhone", userService.findVerifiedPhone(_user.getId()));
+            checkout.put("verifiedPhone", _checkoutDetailsResponseDto.getVerifiedPhone());
             checkout.put("onlineAvailable", RazorpayClient.isConfigured());
             Responses.sendJson(response, HttpServletResponse.SC_OK, checkout);
             return;
@@ -80,48 +79,21 @@ public class CheckoutSummaryController extends HttpServlet {
         request.setAttribute("shipAddress", _deliveryAddressResponseDto.getAddressLine());
         request.setAttribute("shipCity", _deliveryAddressResponseDto.getCity());
         request.setAttribute("shipPincode", _deliveryAddressResponseDto.getPincode());
-        render(request, response, _user, _cartResponseDto, null, Map.of());
+        render(request, response, _checkoutDetailsResponseDto.getVerifiedPhone(), _cartResponseDto, null, Map.of());
     }
 
-    /** Why this cart can't be checked out, or null if it can. */
-    private static String cartProblem(CartResponseDto _cartResponseDto) {
-        if (_cartResponseDto.isEmpty()) {
-            return "Your cart is empty. Add some products first.";
-        }
-        List<String> problems = new ArrayList<>();
-        for (CartLineResponseDto _line : _cartResponseDto.getLines()) {
-            if (_line.isAvailable()) {
-                continue;
-            }
-            if (_line.getStockQuantity() == 0) {
-                problems.add(_line.getName() + " is out of stock");
-            } else {
-                problems.add("only " + _line.getStockQuantity() + " of " + _line.getName() + " left");
-            }
-        }
-        if (problems.isEmpty()) {
-            return null;
-        } else {
-            return "Please update your cart: " + String.join("; ", problems) + ".";
-        }
-    }
-
-    private void render(HttpServletRequest request, HttpServletResponse response, UserResponseDto _user,
+    private void render(HttpServletRequest request, HttpServletResponse response, String verifiedPhone,
                         CartResponseDto _cartResponseDto, PaymentMethod paymentMethod, Map<String, String> errors)
             throws ServletException, IOException {
         boolean onlineAvailable = RazorpayClient.isConfigured();
         if (paymentMethod == null) {
-            if (_cartResponseDto.isCodAvailable() || !onlineAvailable) {
-                paymentMethod = PaymentMethod.COD;
-            } else {
-                paymentMethod = PaymentMethod.ONLINE;
-            }
+            paymentMethod = CartSupport.CART.defaultPaymentMethod(_cartResponseDto);
         }
         request.setAttribute("summary", _cartResponseDto);
         request.setAttribute("onlineAvailable", onlineAvailable);
         request.setAttribute("paymentMethod", paymentMethod.name());
         request.setAttribute("errors", errors);
-        request.setAttribute("verifiedPhone", userService.findVerifiedPhone(_user.getId()));
+        request.setAttribute("verifiedPhone", verifiedPhone);
         request.setAttribute("otpDevMode", SmsService.isDevMode());
         request.getRequestDispatcher("/WEB-INF/views/order-summary.jsp").forward(request, response);
     }
@@ -134,11 +106,11 @@ public class CheckoutSummaryController extends HttpServlet {
         }
         CheckoutRequestDto _checkoutRequestDto = RequestReader.read(request, CheckoutRequestDto.class);
         try {
-            OrderResponseDto _orderResponseDto = CartSupport.CART.placeOrder(_user.getId(), _checkoutRequestDto);
+            OrderResponseDto _orderResponseDto = CartSupport.CART.placeOrder(_user.getId(), _checkoutRequestDto,
+                    CartSupport.baseUrl(request));
             CartSupport.refreshCount(request, CartOwner.user(_user.getId()));
             String next = "/payment?id=";
             if (_orderResponseDto.isCashOnDelivery()) {
-                notifier.notify(_orderResponseDto.getId(), OrderNotifier.Event.COD_ORDER_PLACED, CartSupport.baseUrl(request));
                 next = "/order-confirmation?id=";
             }
             if (Responses.wantsJson(request)) {
@@ -159,7 +131,8 @@ public class CheckoutSummaryController extends HttpServlet {
             request.setAttribute("shipCity", _checkoutRequestDto.shipCity());
             request.setAttribute("shipPincode", _checkoutRequestDto.shipPincode());
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            render(request, response, _user, CartSupport.CART.getCart(CartOwner.user(_user.getId())),
+            render(request, response, userService.findVerifiedPhone(_user.getId()),
+                    CartSupport.CART.getCart(CartOwner.user(_user.getId())),
                     _checkoutRequestDto.paymentMethod(), _exception.getErrors());
         } catch (CartException _exception) {
             Responses.failed(request, response, HttpServletResponse.SC_CONFLICT, _exception.getMessage(), "/cart");

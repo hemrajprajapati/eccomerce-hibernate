@@ -14,9 +14,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import com.ecommerce.controllers.common.Responses;
+import com.ecommerce.controllers.order.CartSupport;
 import com.ecommerce.dto.payment.RazorpayWebhookRequestDto;
 import com.ecommerce.dto.payment.WebhookResponseDto;
-import com.ecommerce.services.OrderService;
+import com.ecommerce.services.PaymentService;
+import com.ecommerce.services.serviceInterfaces.PaymentServiceInterface;
 import com.ecommerce.util.RazorpayClient;
 
 /**
@@ -42,6 +44,8 @@ public class RazorpayWebhookController extends HttpServlet {
     private static final Logger LOG = Logger.getLogger(RazorpayWebhookController.class.getName());
     private static final int MAX_BODY = 256 * 1024;
 
+    private final PaymentServiceInterface paymentService = new PaymentService();
+
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!RazorpayClient.isWebhookConfigured()) {
@@ -66,18 +70,7 @@ public class RazorpayWebhookController extends HttpServlet {
         try {
             RazorpayWebhookRequestDto _webhookRequestDto = RazorpayWebhookRequestDto.fromJson(
                     new JSONObject(new String(body, StandardCharsets.UTF_8)));
-            if (!_webhookRequestDto.isPaymentEvent()) {
-                ok(response, "ignored " + _webhookRequestDto.event()); // e.g. payment.failed: the order simply stays unpaid
-                return;
-            }
-            if (_webhookRequestDto.orderId() == null || !"INR".equals(_webhookRequestDto.currency())) {
-                ok(response, "no order id / not INR");
-                return;
-            }
-            OrderService.PaymentResult _paymentResult = OnlinePayments.record(request, _webhookRequestDto.orderId(),
-                    _webhookRequestDto.paymentId(), null, _webhookRequestDto.amountPaise(),
-                    "webhook " + _webhookRequestDto.event());
-            ok(response, _paymentResult.outcome().name());
+            ok(response, paymentService.recordWebhook(_webhookRequestDto, CartSupport.baseUrl(request)));
         } catch (JSONException _exception) {
             LOG.log(Level.WARNING, "Malformed Razorpay webhook body", _exception);
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);

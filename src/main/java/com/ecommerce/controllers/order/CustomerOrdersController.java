@@ -15,6 +15,7 @@ import com.ecommerce.dto.auth.UserResponseDto;
 import com.ecommerce.dto.order.OrderResponseDto;
 import com.ecommerce.dto.order.OrderStatsResponseDto;
 import com.ecommerce.services.OrderService;
+import com.ecommerce.services.serviceInterfaces.OrderServiceInterface;
 
 /**
  * The customer's own payment history.
@@ -26,7 +27,7 @@ import com.ecommerce.services.OrderService;
 @WebServlet({"/my-orders", "/receipt"})
 public class CustomerOrdersController extends HttpServlet {
 
-    private final OrderService orderService = new OrderService();
+    private final OrderServiceInterface orderService = new OrderService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -59,7 +60,7 @@ public class CustomerOrdersController extends HttpServlet {
         }
 
         List<OrderResponseDto> orders = orderService.findByUser(_user.getId());
-        OrderStatsResponseDto _orderStatsResponseDto = new OrderStatsResponseDto(orders);
+        OrderStatsResponseDto _orderStatsResponseDto = orderService.calculateStats(orders);
         if (Responses.wantsJson(request)) {
             Responses.sendJson(response, HttpServletResponse.SC_OK,
                     Map.of("orders", orders, "stats", _orderStatsResponseDto));

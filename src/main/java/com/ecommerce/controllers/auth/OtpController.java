@@ -15,10 +15,11 @@ import com.ecommerce.controllers.order.CartSupport;
 import com.ecommerce.dto.auth.OtpRequestDto;
 import com.ecommerce.dto.auth.OtpResponseDto;
 import com.ecommerce.dto.auth.UserResponseDto;
+import com.ecommerce.services.OtpService;
 import com.ecommerce.services.UserService;
-import com.ecommerce.services.PhoneOtp;
 import com.ecommerce.services.ValidationException;
-import com.ecommerce.util.SmsService;
+import com.ecommerce.services.serviceInterfaces.OtpServiceInterface;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 
 /**
  * Mobile number verification for checkout, called by js/app.js (POST, JSON, with the X-CSRF-Token header).
@@ -32,7 +33,8 @@ import com.ecommerce.util.SmsService;
 public class OtpController extends HttpServlet {
 
     private static final Logger LOG = Logger.getLogger(OtpController.class.getName());
-    private final UserService userService = new UserService();
+    private final UserServiceInterface userService = new UserService();
+    private final OtpServiceInterface otpService = new OtpService();
 
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -58,44 +60,30 @@ public class OtpController extends HttpServlet {
         }
     }
 
-    private static void send(HttpServletRequest request, HttpServletResponse response, String phone) throws IOException {
-        PhoneOtp.Result _otpResult = PhoneOtp.issue(request.getSession(), phone);
-        if (!_otpResult.ok()) {
-            Responses.sendJson(response, 429,
-                    new OtpResponseDto(false, _otpResult.message(), _otpResult.retryAfterSeconds(), null));
-            return;
+    private void send(HttpServletRequest request, HttpServletResponse response, String phone) throws IOException {
+        OtpResponseDto _otpResponseDto = otpService.send(request.getSession(), phone);
+        int status = HttpServletResponse.SC_OK;
+        if (!_otpResponseDto.isOk()) {
+            status = 429;
         }
-        boolean sent = SmsService.send(phone,
-                _otpResult.code() + " is your ShopEase OTP to confirm your order. Valid for 5 minutes. Do not share it.");
-        if (!sent) {
-            Responses.sendJson(response, 429, new OtpResponseDto(false,
-                    "We couldn't send the SMS. Please try again shortly.", _otpResult.retryAfterSeconds(), null));
-            return;
-        }
-        String devCode = null;
-        if (SmsService.isDevMode()) {
-            devCode = _otpResult.code(); // no SMS provider configured: show the code so the flow can be tested locally
-        }
-        Responses.sendJson(response, HttpServletResponse.SC_OK,
-                new OtpResponseDto(true, _otpResult.message(), _otpResult.retryAfterSeconds(), devCode));
+        Responses.sendJson(response, status, _otpResponseDto);
     }
 
     private void verify(HttpServletRequest request, HttpServletResponse response, String phone, String code,
                         UserResponseDto _user) throws IOException {
-        PhoneOtp.Result _otpResult = PhoneOtp.verify(request.getSession(), phone, code);
-        if (!_otpResult.ok()) {
-            Responses.sendJson(response, HttpServletResponse.SC_BAD_REQUEST,
-                    new OtpResponseDto(false, _otpResult.message()));
-            return;
-        }
+        OtpResponseDto _otpResponseDto;
         try {
-            userService.setVerifiedPhone(_user.getId(), phone); // checked again when the order is placed
+            _otpResponseDto = otpService.verify(request.getSession(), _user.getId(), phone, code);
         } catch (RuntimeException _exception) {
             LOG.log(Level.SEVERE, "Could not save verified phone for user " + _user.getId(), _exception);
             Responses.sendJson(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     new OtpResponseDto(false, "We couldn't save your verified number. Please request a new OTP."));
             return;
         }
-        Responses.sendJson(response, HttpServletResponse.SC_OK, new OtpResponseDto(true, _otpResult.message()));
+        int status = HttpServletResponse.SC_OK;
+        if (!_otpResponseDto.isOk()) {
+            status = HttpServletResponse.SC_BAD_REQUEST;
+        }
+        Responses.sendJson(response, status, _otpResponseDto);
     }
 }

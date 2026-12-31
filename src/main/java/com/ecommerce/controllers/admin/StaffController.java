@@ -1,7 +1,6 @@
 package com.ecommerce.controllers.admin;
 
 import java.io.IOException;
-import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -14,6 +13,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.ecommerce.controllers.common.RequestReader;
 import com.ecommerce.controllers.common.Responses;
 import com.ecommerce.dto.auth.StaffCreateRequestDto;
+import com.ecommerce.dto.auth.StaffPageResponseDto;
 import com.ecommerce.dto.auth.StaffUpdateRequestDto;
 import com.ecommerce.dto.auth.UserResponseDto;
 import com.ecommerce.dto.common.ActionRequestDto;
@@ -21,6 +21,7 @@ import com.ecommerce.services.UserService;
 import com.ecommerce.services.ValidationException;
 import com.ecommerce.models.auth.Permission;
 import com.ecommerce.models.auth.UserType;
+import com.ecommerce.services.serviceInterfaces.UserServiceInterface;
 
 /**
  * Staff management at /admin/staff (AdminFilter requires MANAGE_TEAM).
@@ -38,7 +39,7 @@ public class StaffController extends HttpServlet {
     private static final Logger LOG = Logger.getLogger(StaffController.class.getName());
     private static final String VIEW = "/WEB-INF/views/admin/staff.jsp";
 
-    private final UserService userService = new UserService();
+    private final UserServiceInterface userService = new UserService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -135,25 +136,16 @@ public class StaffController extends HttpServlet {
 
     private void render(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         UserResponseDto _user = (UserResponseDto) request.getSession().getAttribute("user");
-        boolean admin = _user.can(Permission.MANAGE_STAFF);
-        List<UserResponseDto> staff;
-        List<UserResponseDto> salesManagers;
-        if (admin) {
-            staff = userService.findStaff();
-            salesManagers = userService.findSalesManagers();
-        } else {
-            staff = userService.findTeam(_user.getId());
-            salesManagers = List.of();
-        }
+        StaffPageResponseDto _staffPageResponseDto = userService.findStaffPage(_user);
         if (Responses.wantsJson(request)) {
-            Responses.sendJson(response, HttpServletResponse.SC_OK, staff);
+            Responses.sendJson(response, HttpServletResponse.SC_OK, _staffPageResponseDto.getStaff());
             return;
         }
-        request.setAttribute("staff", staff);
-        request.setAttribute("isStaffAdmin", admin);
+        request.setAttribute("staff", _staffPageResponseDto.getStaff());
+        request.setAttribute("isStaffAdmin", _user.can(Permission.MANAGE_STAFF));
         request.setAttribute("creatableTypes", _user.getUserType().creatableTypes());
         request.setAttribute("staffTypes", UserType.staffTypes());
-        request.setAttribute("salesManagers", salesManagers);
+        request.setAttribute("salesManagers", _staffPageResponseDto.getSalesManagers());
         request.getRequestDispatcher(VIEW).forward(request, response);
     }
 }

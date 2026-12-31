@@ -20,7 +20,10 @@ import com.ecommerce.dto.auth.UserResponseDto;
 import com.ecommerce.dto.order.OrderResponseDto;
 import com.ecommerce.dto.payment.PaymentRequestDto;
 import com.ecommerce.services.OrderService;
-import com.ecommerce.services.OrderNotifier;
+import com.ecommerce.services.PaymentService;
+import com.ecommerce.services.ValidationException;
+import com.ecommerce.services.serviceInterfaces.OrderServiceInterface;
+import com.ecommerce.services.serviceInterfaces.PaymentServiceInterface;
 import com.ecommerce.util.RazorpayClient;
 
 /**
@@ -39,8 +42,8 @@ import com.ecommerce.util.RazorpayClient;
 public class PaymentController extends HttpServlet {
 
     private static final Logger LOG = Logger.getLogger(PaymentController.class.getName());
-    private final OrderService orderService = new OrderService();
-    private final OrderNotifier notifier = new OrderNotifier();
+    private final OrderServiceInterface orderService = new OrderService();
+    private final PaymentServiceInterface paymentService = new PaymentService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -61,33 +64,19 @@ public class PaymentController extends HttpServlet {
             return;
         }
         // Paid earlier but the browser never came back? Ask Razorpay before offering to pay again.
-        if (OnlinePayments.reconcile(request, order)) {
+        if (paymentService.reconcile(order, CartSupport.baseUrl(request))) {
             Responses.done(request, response, "Good news: we have received your payment for this order.", confirmation(order));
             return;
         }
 
-        String paymentError = null;
-        String razorpayOrderId = order.getRazorpayOrderId();
-        if (razorpayOrderId == null && RazorpayClient.isConfigured()) {
-            try {
-                String created = RazorpayClient.createOrder(order.getAmountInPaise(),
-                        "shopease-order-" + order.getId(), order.getId());
-                razorpayOrderId = orderService.attachRazorpayOrder(order.getId(), created);
-            } catch (RazorpayClient.PaymentException _exception) {
-                LOG.log(Level.WARNING, "Razorpay order creation failed for order " + order.getId(), _exception);
-                paymentError = _exception.getMessage();
-            }
-        } else if (!RazorpayClient.isConfigured()) {
-            paymentError = "Online payment is not available right now.";
-        }
-
+        PaymentServiceInterface.PaymentStart _paymentStart = paymentService.start(order);
         Map<String, Object> payment = new LinkedHashMap<>();
         payment.put("order", order);
-        payment.put("razorpayOrderId", razorpayOrderId);
+        payment.put("razorpayOrderId", _paymentStart.razorpayOrderId());
         payment.put("razorpayKeyId", RazorpayClient.keyId()); // the public key; the secret stays on the server
         payment.put("razorpayTestMode", RazorpayClient.isTestMode());
         payment.put("codAvailable", orderService.isCodAllowed(order));
-        payment.put("paymentError", paymentError);
+        payment.put("paymentError", _paymentStart.error());
         if (Responses.wantsJson(request)) {
             Responses.sendJson(response, HttpServletResponse.SC_OK, payment);
             return;
@@ -121,39 +110,31 @@ public class PaymentController extends HttpServlet {
 
     private void switchToCod(HttpServletRequest request, HttpServletResponse response, OrderResponseDto order,
                              UserResponseDto _user) throws IOException {
-        if (OnlinePayments.reconcile(request, order)) { // paid online after all
-            Responses.done(request, response, "We have already received your online payment for this order.",
-                    confirmation(order));
-        } else if (!orderService.isCodAllowed(order)) {
-            Responses.failed(request, response, HttpServletResponse.SC_CONFLICT,
+        switch (paymentService.switchToCashOnDelivery(order, _user.getId(), CartSupport.baseUrl(request))) {
+            case ALREADY_PAID -> Responses.done(request, response,
+                    "We have already received your online payment for this order.", confirmation(order));
+            case NOT_ALLOWED -> Responses.failed(request, response, HttpServletResponse.SC_CONFLICT,
                     "Cash on Delivery is not available for this order amount.", paymentPage(order));
-        } else if (orderService.switchToCashOnDelivery(order.getId(), _user.getId())) {
-            notifier.notify(order.getId(), OrderNotifier.Event.COD_ORDER_PLACED, CartSupport.baseUrl(request));
-            Responses.done(request, response, "Done! You'll pay in cash when your order is delivered.",
-                    confirmation(order));
-        } else {
-            Responses.done(request, response, null, confirmation(order)); // nothing to switch: show the order as it is
+            case SWITCHED -> Responses.done(request, response,
+                    "Done! You'll pay in cash when your order is delivered.", confirmation(order));
+            case NOTHING_TO_SWITCH -> Responses.done(request, response, null, confirmation(order)); // show it as it is
         }
     }
 
     private void verify(HttpServletRequest request, HttpServletResponse response, OrderResponseDto order,
                         UserResponseDto _user, PaymentRequestDto _paymentRequestDto) throws IOException {
-        String razorpayOrderId = _paymentRequestDto.razorpayOrderId();
-        String paymentId = _paymentRequestDto.razorpayPaymentId();
-        boolean ours = razorpayOrderId != null && razorpayOrderId.equals(order.getRazorpayOrderId());
-        if (!ours || !RazorpayClient.verifySignature(razorpayOrderId, paymentId, _paymentRequestDto.razorpaySignature())) {
-            LOG.warning("Rejected payment callback for order " + order.getId() + " (bad signature or order id)");
-            Responses.failed(request, response, HttpServletResponse.SC_BAD_REQUEST,
-                    "We could not verify that payment. You have not been charged twice; please try again "
-                            + "or contact support if money was deducted.", paymentPage(order));
-            return;
-        }
-        OrderService.PaymentResult _paymentResult;
+        OrderServiceInterface.PaymentResult _paymentResult;
         try {
-            _paymentResult = OnlinePayments.record(request, razorpayOrderId, paymentId, _user.getId(), null, "checkout");
+            _paymentResult = paymentService.confirmCheckout(order, _paymentRequestDto, _user.getId(),
+                    CartSupport.baseUrl(request));
+        } catch (ValidationException _exception) {
+            Responses.failed(request, response, HttpServletResponse.SC_BAD_REQUEST, _exception.getMessage(),
+                    paymentPage(order));
+            return;
         } catch (RuntimeException _exception) {
             // The money was taken. The webhook, or the next view of the order, records the payment later.
-            LOG.log(Level.SEVERE, "Payment " + paymentId + " for order " + order.getId() + " could not be recorded", _exception);
+            LOG.log(Level.SEVERE, "Payment " + _paymentRequestDto.razorpayPaymentId() + " for order " + order.getId()
+                    + " could not be recorded", _exception);
             Responses.failed(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "We received your payment but could not update your order yet. Please do not pay again; "
                             + "check this order in a few minutes or contact support.", confirmation(order));

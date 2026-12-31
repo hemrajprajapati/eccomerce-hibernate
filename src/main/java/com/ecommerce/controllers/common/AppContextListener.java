@@ -1,7 +1,5 @@
 package com.ecommerce.controllers.common;
 
-import java.math.BigDecimal;
-import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -12,13 +10,11 @@ import jakarta.servlet.annotation.WebListener;
 import com.ecommerce.common.config.AppConfig;
 import com.ecommerce.services.PermissionService;
 import com.ecommerce.services.PricingService;
-import com.ecommerce.services.ProductService;
 import com.ecommerce.services.UserService;
-import com.ecommerce.dto.product.ProductRequestDto;
-import com.ecommerce.models.auth.UserType;
 import com.ecommerce.util.HibernateUtil;
+import com.ecommerce.util.ParallelQueries;
 
-/** Initialises Hibernate at startup, seeds sample products, and closes it on shutdown. */
+/** Initialises Hibernate, the admin account, permissions and pricing at startup; closes Hibernate on shutdown. */
 @WebListener
 public class AppContextListener implements ServletContextListener {
 
@@ -27,23 +23,6 @@ public class AppContextListener implements ServletContextListener {
     @Override
     public void contextInitialized(ServletContextEvent _servletContextEvent) {
         try {
-            boolean seeded = new ProductService().seedIfEmpty(List.of(
-                    new ProductRequestDto("Wireless Headphones", "Noise-cancelling over-ear headphones with 30h battery.",
-                            new BigDecimal("129.99"), "https://picsum.photos/seed/headphones/400/300", 50),
-                    new ProductRequestDto("Smart Watch", "Fitness tracking, heart-rate monitor and notifications.",
-                            new BigDecimal("199.00"), "https://picsum.photos/seed/watch/400/300", 50),
-                    new ProductRequestDto("Leather Backpack", "Handcrafted backpack with a padded laptop sleeve.",
-                            new BigDecimal("89.50"), "https://picsum.photos/seed/backpack/400/300", 50),
-                    new ProductRequestDto("Mechanical Keyboard", "Hot-swappable switches with RGB backlight.",
-                            new BigDecimal("74.95"), "https://picsum.photos/seed/keyboard/400/300", 50),
-                    new ProductRequestDto("Coffee Maker", "12-cup programmable drip coffee maker.",
-                            new BigDecimal("59.99"), "https://picsum.photos/seed/coffee/400/300", 50),
-                    new ProductRequestDto("Running Shoes", "Lightweight, breathable shoes for daily training.",
-                            new BigDecimal("110.00"), "https://picsum.photos/seed/shoes/400/300", 50)
-            ));
-            if (seeded) {
-                LOG.info("Seeded sample products.");
-            }
             ensureAdmin();
             new PermissionService().loadOrSeed(); // user_type_permissions -> PermissionMatrix
             new PricingService().loadOrSeed(); // pricing_settings -> PricingConfig
@@ -65,23 +44,16 @@ public class AppContextListener implements ServletContextListener {
             LOG.info("ADMIN_EMAIL not set; no admin account created.");
             return;
         }
-        UserService userService = new UserService();
-        email = email.trim().toLowerCase();
-        var existing = userService.findByEmail(email);
-        if (existing.isPresent()) {
-            if (!existing.get().isAdmin()) {
-                userService.promoteToAdmin(existing.get().getId());
-                LOG.info("Promoted " + email + " to ADMIN.");
-            }
-        } else if (password == null || password.length() < 6) {
-            LOG.warning("ADMIN_PASSWORD missing or shorter than 6 characters; admin account not created.");
-        } else {
-            String name = setting("ADMIN_NAME");
-            if (name == null) {
-                name = "Admin";
-            }
-            userService.createBackOfficeUser(name, email, password, UserType.ADMIN);
-            LOG.info("Created admin account " + email + ".");
+        String name = setting("ADMIN_NAME");
+        if (name == null) {
+            name = "Admin";
+        }
+        switch (new UserService().ensureAdmin(email, password, name)) {
+            case PROMOTED -> LOG.info("Promoted " + email + " to ADMIN.");
+            case CREATED -> LOG.info("Created admin account " + email + ".");
+            case PASSWORD_TOO_SHORT ->
+                    LOG.warning("ADMIN_PASSWORD missing or shorter than 6 characters; admin account not created.");
+            case ALREADY_ADMIN -> { }
         }
     }
 
@@ -91,6 +63,7 @@ public class AppContextListener implements ServletContextListener {
 
     @Override
     public void contextDestroyed(ServletContextEvent _servletContextEvent) {
+        ParallelQueries.shutdown();
         HibernateUtil.shutdown();
     }
 }

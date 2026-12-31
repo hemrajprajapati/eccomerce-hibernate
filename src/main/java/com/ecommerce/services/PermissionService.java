@@ -11,15 +11,24 @@ import com.ecommerce.dto.auth.UserTypePermissionsResponseDto;
 import com.ecommerce.models.auth.Permission;
 import com.ecommerce.models.auth.PermissionMatrix;
 import com.ecommerce.models.auth.UserType;
-import com.ecommerce.repositories.PermissionRepositoryImpl;
-import com.ecommerce.repositories.interfaces.PermissionRepository;
+import com.ecommerce.repositories.PermissionRepository;
+import com.ecommerce.repositories.interfaces.PermissionRepositoryInterface;
+import com.ecommerce.services.serviceInterfaces.PermissionServiceInterface;
 
-/** What each staff type may do. Keeps {@link PermissionMatrix} (the in-memory copy) in step with the database. */
-public class PermissionService {
+/** {@link PermissionServiceInterface} using the repositories. */
+public class PermissionService implements PermissionServiceInterface {
 
-    private final PermissionRepository permissionRepository = new PermissionRepositoryImpl();
+    private final PermissionRepositoryInterface permissionRepository;
 
-    /** Loads the stored permissions into PermissionMatrix; saves the defaults first if there are none. */
+    public PermissionService() {
+        this(new PermissionRepository());
+    }
+
+    public PermissionService(PermissionRepositoryInterface permissionRepository) {
+        this.permissionRepository = permissionRepository;
+    }
+
+    @Override
     public void loadOrSeed() {
         if (permissionRepository.isEmpty()) {
             permissionRepository.replaceAll(defaults());
@@ -27,12 +36,12 @@ public class PermissionService {
         PermissionMatrix.replace(permissionRepository.findAll());
     }
 
-    /** Every staff type with its current permissions. */
+    @Override
     public List<UserTypePermissionsResponseDto> findStaffPermissions() {
         return UserTypePermissionsResponseDto.ofStaffTypes();
     }
 
-    /** Saves the permissions, then applies them. Unknown entries are skipped; MANAGE_STAFF can't be granted. */
+    @Override
     public void save(PermissionsRequestDto _permissionsRequestDto) {
         save(toMatrix(_permissionsRequestDto.grant()));
     }
@@ -42,6 +51,7 @@ public class PermissionService {
         PermissionMatrix.replace(permissionRepository.findAll());
     }
 
+    @Override
     public void resetToDefaults() {
         save(defaults());
     }
@@ -76,7 +86,10 @@ public class PermissionService {
     private static Map<UserType, Set<Permission>> defaults() {
         Map<UserType, Set<Permission>> _permissionsByType = new EnumMap<>(UserType.class);
         for (UserType _userType : UserType.staffTypes()) {
-            _permissionsByType.put(_userType, EnumSet.copyOf(_userType.getDefaultPermissions()));
+            Set<Permission> _permissions = EnumSet.noneOf(Permission.class);
+            _permissions.addAll(_userType.getDefaultPermissions());
+            _permissions.remove(Permission.MANAGE_STAFF); // admin only: never stored for a staff type
+            _permissionsByType.put(_userType, _permissions);
         }
         return _permissionsByType;
     }

@@ -15,9 +15,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.ecommerce.controllers.common.Responses;
 import com.ecommerce.dto.order.OrderResponseDto;
 import com.ecommerce.dto.order.OrderStatsResponseDto;
-import com.ecommerce.services.OrderService;
 import com.ecommerce.models.payment.PaymentMethod;
 import com.ecommerce.models.payment.PaymentStatus;
+import com.ecommerce.services.OrderService;
+import com.ecommerce.services.serviceInterfaces.OrderServiceInterface;
 import com.ecommerce.util.CsvUtil;
 import com.ecommerce.util.ReportRange;
 
@@ -29,7 +30,7 @@ import com.ecommerce.util.ReportRange;
 @WebServlet("/admin/reports/payments")
 public class PaymentReportController extends HttpServlet {
 
-    private final OrderService orderService = new OrderService();
+    private final OrderServiceInterface orderService = new OrderService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -47,16 +48,13 @@ public class PaymentReportController extends HttpServlet {
         }
 
         List<OrderResponseDto> inRange = orderService.findForReport(range.getStart(), range.getEnd());
-        List<OrderResponseDto> rows = inRange.stream()
-                .filter(_orderResponseDto -> method == null || _orderResponseDto.getPaymentMethod() == method)
-                .filter(_orderResponseDto -> payStatus == null || _orderResponseDto.getPaymentStatus() == payStatus)
-                .toList();
+        List<OrderResponseDto> rows = orderService.filterByPayment(inRange, method, payStatus);
 
         if ("csv".equals(request.getParameter("format"))) {
             writeCsv(response, rows);
             return;
         }
-        OrderStatsResponseDto _orderStatsResponseDto = new OrderStatsResponseDto(inRange); // the cards always show the whole range
+        OrderStatsResponseDto _orderStatsResponseDto = orderService.calculateStats(inRange); // the cards always show the whole range
         if (Responses.wantsJson(request)) {
             Responses.sendJson(response, HttpServletResponse.SC_OK,
                     Map.of("payments", rows, "stats", _orderStatsResponseDto));

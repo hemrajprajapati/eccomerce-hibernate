@@ -1,0 +1,42 @@
+services:
+  nginx:
+    image: nginx:latest
+    container_name: nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs/ecommerce.crt:/etc/nginx/certs/ecommerce.crt:ro
+      - ./certs/ecommerce.key:/etc/nginx/certs/ecommerce.key:ro
+    depends_on:
+      - app
+
+  app:
+    image: hemrajohmhbti/eccomerce-app:1.0.1
+    container_name: ecommerce-app
+    expose:
+      - "8081"
+    env_file:
+      - .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16
+    container_name: postgres-db
+    environment:
+      POSTGRES_DB: ecommerce_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: '${DB_PASSWORD:-admin@123#}'
+    volumes:
+      - /home/hemraj/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ecommerce_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
